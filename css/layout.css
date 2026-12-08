@@ -69,26 +69,79 @@
 /* ---------- Desktop icons ---------- */
 #icons {
   grid-area: icons;
-  align-content: start; justify-content: start;
-  display: grid; grid-template-columns: repeat(auto-fill, 92px);
-  gap: 6px; padding: 22px; overflow: auto;
+  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 22px;
+  overflow: auto;
 }
 .dicon {
-  width: 92px; padding: 12px 8px 10px; border-radius: 12px;
-  display: flex; flex-direction: column; align-items: center; gap: 7px;
-  color: var(--text); font-size: 11.5px; text-align: center; line-height: 1.2;
-  transition: background 0.16s;
+  position: relative;
+  width: 220px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  line-height: 1.3;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: background 0.16s, border-color 0.16s, transform 0.12s, box-shadow 0.16s;
 }
+.dicon:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--line-2);
+  transform: translateX(4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.dicon:active { transform: translateX(2px) scale(0.99); }
 .dicon .glyph {
-  width: 56px; height: 56px; border-radius: 15px;
-  display: flex; align-items: center; justify-content: center;
-  color: #fff; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
-  transition: transform 0.16s;
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: var(--dicon-gradient);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
 }
-.dicon .glyph svg { width: 28px; height: 28px; }
-.dicon:hover { background: rgba(255, 255, 255, 0.05); }
-.dicon:hover .glyph { transform: translateY(-2px) scale(1.04); }
-.dicon:active .glyph { transform: scale(0.97); }
+.dicon .glyph svg { width: 22px; height: 22px; }
+.dicon .glyph .badge {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 1px 4px;
+  border-radius: 3px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dicon .dicon-label {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.dicon .dicon-desc {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
 
 /* ---------- Widgets ---------- */
 #widgets { grid-area: widgets; width: 268px; padding: 22px 18px 96px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
@@ -113,15 +166,7 @@
 .wc-time { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .wc-date { font-size: 11.5px; color: var(--muted); text-transform: capitalize; }
 
-.mini { display: flex; align-items: center; gap: 10px; }
-.mini-eq { display: flex; align-items: flex-end; gap: 2px; height: 22px; width: 26px; }
-.mini-eq i { flex: 1; height: 30%; border-radius: 2px; background: var(--accent); transition: height 0.1s linear; }
-.mini-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.mini-meta b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-meta span { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini button { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); display: inline-flex; align-items: center; justify-content: center; }
-.mini button svg { width: 14px; height: 14px; }
-.mini button:hover { background: var(--accent); }
+
 
 /* ---------- Windows ---------- */
 #windows { grid-area: icons; position: relative; pointer-events: none; overflow: hidden; }

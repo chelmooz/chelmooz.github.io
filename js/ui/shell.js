@@ -6,7 +6,6 @@ export function createShell(env) {
   const { $, $$, esc, icon, pad, t, bus, Audio, GLSL, WM, S, apps, DOCK_APPS, i18n, store, REPOS, repoColor } = env;
 
   const wnBars = [];
-  const miniBars = [];
   let Spot = null;
 
   function buildTopnav() {
@@ -24,17 +23,71 @@ export function createShell(env) {
 
   function buildIcons() {
     const items = [
-      ["explorer", "folder", t("documents"), "linear-gradient(135deg,#fbbf24,#f59e0b)"],
-      ["explorer", "image", t("pictures"), "linear-gradient(135deg,#f043a4,#7c6cff)"],
-      ["explorer", "file", t("readme"), "linear-gradient(135deg,#22d3ee,#38bdf8)"],
-      ["snake", "snake", "Snake.app", "linear-gradient(135deg,#a3e635,#22d3ee)"],
-      ["terminal", "terminal", t("terminal"), "linear-gradient(135deg,#a3e635,#34d399)"],
-      ["profil", "user", t("apps.profil"), "linear-gradient(135deg,#7c6cff,#5b4bd6)"],
+      {
+        id: "cv",
+        app: "profil",
+        icon: "file",
+        label: t("desktopCv"),
+        desc: t("desktopCvDesc"),
+        badge: t("desktopBadgePdf"),
+        opts: { tab: "cv" },
+        gradient: "linear-gradient(135deg,#dc2626,#ef4444)",
+      },
+      {
+        id: "jarvis",
+        app: "explorer",
+        icon: "code",
+        label: t("desktopJarvis"),
+        desc: t("desktopJarvisDesc"),
+        badge: t("desktopBadgeMd"),
+        opts: { view: "projects", repo: "Projet-JARVIS" },
+        gradient: "linear-gradient(135deg,#7c6cff,#a855f7)",
+      },
+      {
+        id: "maieutik",
+        app: "explorer",
+        icon: "code",
+        label: t("desktopMaieutik"),
+        desc: t("desktopMaieutikDesc"),
+        badge: t("desktopBadgeRs"),
+        opts: { view: "projects", repo: "maieutik" },
+        gradient: "linear-gradient(135deg,#f97316,#fb923c)",
+      },
+      {
+        id: "start-here",
+        app: "explorer",
+        icon: "file",
+        label: t("desktopStartHere"),
+        desc: t("desktopStartHereDesc"),
+        badge: t("desktopBadgeMd"),
+        opts: { view: "readme" },
+        gradient: "linear-gradient(135deg,#22c55e,#16a34a)",
+      },
     ];
     $("#icons").innerHTML = items
-      .map((it) => '<button class="dicon" data-app="' + it[0] + '" data-desktop-icon="' + it[0] + '"><span class="glyph" style="background:' + it[3] + '">' + icon(it[1]) + "</span><span>" + esc(it[2]) + "</span></button>")
+      .map(
+        (it) =>
+          '<button class="dicon" data-desktop-icon="' +
+          it.id +
+          '" style="--dicon-gradient:' +
+          it.gradient +
+          '"><span class="glyph">' +
+          icon(it.icon) +
+          '<span class="badge">' +
+          esc(it.badge) +
+          "</span></span><span class=\"dicon-label\">" +
+          esc(it.label) +
+          "</span><span class=\"dicon-desc\">" +
+          esc(it.desc) +
+          "</span></button>"
+      )
       .join("");
-    $$("#icons .dicon").forEach((b) => b.addEventListener("click", () => WM.open(b.dataset.app)));
+    $$("#icons .dicon").forEach((b) =>
+      b.addEventListener("click", () => {
+        const item = items.find((it) => it.id === b.dataset.desktopIcon);
+        if (item) WM.open(item.app, item.opts);
+      })
+    );
   }
 
   function updateDock() {
@@ -105,13 +158,10 @@ export function createShell(env) {
     if (!wt) return;
     wt.textContent = tr.title;
     $("#wn-artist").textContent = tr.artist;
-    $("#mini-title").textContent = tr.title;
-    $("#mini-artist").textContent = Audio.playing ? tr.artist : t("paused");
     const hue = (Audio.index * 67) % 360;
     $("#wn-cover").style.background = "linear-gradient(135deg,hsl(" + hue + ",70%,50%),hsl(" + ((hue + 70) % 360) + ",70%,35%))";
     const playIcon = Audio.playing ? icon("pause") : icon("play");
     $("#wn-play").innerHTML = playIcon;
-    $("#mini-play").innerHTML = playIcon;
     $("#wn-prev").innerHTML = icon("prev");
     $("#wn-next").innerHTML = icon("next");
   }
@@ -167,7 +217,7 @@ export function createShell(env) {
       REPOS.forEach((r) => {
         if (!q || (r.name + " " + r.desc).toLowerCase().includes(q)) out.push({ kind: t("spotProjects"), icon: "code", color: "linear-gradient(135deg," + repoColor(r) + ",#5b4bd6)", title: r.name, sub: r.lang + " · ★ " + r.stars, run: () => WM.open("explorer") });
       });
-      [["neofetch", "terminal"], ["matrix", "terminal"], ["projects", "explorer"], ["music play", "music"], ["snake", "snake"]].forEach((c) => {
+      [["neofetch", "terminal"], ["matrix", "terminal"], ["projects", "explorer"], ["music play", "music"], ["breach", "breach"]].forEach((c) => {
         if (!q || c[0].includes(q)) out.push({ kind: t("spotCommands"), icon: "terminal", color: "linear-gradient(135deg,#a3e635,#34d399)", title: c[0], sub: "kash", run: () => WM.open(c[1]) });
       });
       return out.slice(0, 12);
@@ -233,22 +283,18 @@ export function createShell(env) {
 
     $("#wn-eq").innerHTML = new Array(16).fill("<i></i>").join("");
     $$("#wn-eq i").forEach((b) => wnBars.push(b));
-    $$("#mini-eq i").forEach((b) => miniBars.push(b));
 
     bus.on("audio:state", refreshNowPlaying);
     bus.on("lm:noop", () => {});
     bus.on("glsl:frame", () => {
       const sp = Audio.spectrum(wnBars.length);
       wnBars.forEach((b, i) => (b.style.height = 12 + sp[i] * 88 + "%"));
-      const m = Audio.spectrum(4);
-      miniBars.forEach((b, i) => (b.style.height = 20 + m[i] * 80 + "%"));
     });
     bus.on("audio:mute", updateMuteBtn);
 
     $("#wn-play").addEventListener("click", () => Audio.toggle());
     $("#wn-prev").addEventListener("click", () => Audio.prev());
     $("#wn-next").addEventListener("click", () => Audio.next());
-    $("#mini-play").addEventListener("click", () => Audio.toggle());
     $("#mute-btn").addEventListener("click", () => {
       Audio.unlock();
       Audio.setMuted(!Audio.muted);

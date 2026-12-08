@@ -21,7 +21,7 @@ export function createTerminalApp(env) {
       let hIdx = -1;
       let matrixRaf = null;
       let matrixTimer = null;
-      const CMDS = ["help", "ls", "cd", "pwd", "cat", "clear", "whoami", "neofetch", "projects", "cv", "open", "mail", "contact", "links", "music", "snake", "matrix", "echo", "date", "theme", "lang", "about"];
+      const CMDS = ["help", "ls", "cd", "pwd", "cat", "clear", "whoami", "neofetch", "projects", "cv", "open", "mail", "contact", "links", "music", "breach", "netbypass", "snake", "matrix", "echo", "date", "theme", "lang", "about"];
 
       function print(html, cls) {
         const d = el("div", { class: "ln " + (cls || "") }, html);
@@ -35,7 +35,7 @@ export function createTerminalApp(env) {
       line(t("welcome") + " — " + t("typeHelp"), "info");
       line("");
 
-      const QUICK = ["help", "cv", "mail", "neofetch", "projects", "ls", "links", "music", "snake", "matrix"];
+      const QUICK = ["help", "cv", "mail", "neofetch", "projects", "ls", "links", "music", "breach", "netbypass", "snake", "matrix"];
       quick.innerHTML = QUICK.map((c) => '<button data-c="' + c + '">' + c + "</button>").join("");
       $$("button", quick).forEach((b) =>
         b.addEventListener("click", () => {
@@ -119,12 +119,12 @@ export function createTerminalApp(env) {
             line("→ contact", "ok");
             break;
           case "open": {
-            const map = { profil: "profil", profile: "profil", documents: "explorer", files: "explorer", explorer: "explorer", terminal: "terminal", music: "music", contact: "contact", mail: "contact", snake: "snake", settings: "settings", links: "links" };
+            const map = { profil: "profil", profile: "profil", documents: "explorer", files: "explorer", explorer: "explorer", terminal: "terminal", music: "music", contact: "contact", mail: "contact", breach: "breach", netbypass: "netbypass", settings: "settings", links: "links" };
             const a = map[arg.toLowerCase()];
             if (a) {
               WM.open(a);
               line("→ " + a, "ok");
-            } else line("open: app inconnue '" + esc(arg) + "' (profil, documents, terminal, music, contact, mail, snake, settings, links)", "err");
+            } else line("open: app inconnue '" + esc(arg) + "' (profil, documents, terminal, music, contact, mail, breach, netbypass, settings, links)", "err");
             break;
           }
           case "links":
@@ -140,9 +140,13 @@ export function createTerminalApp(env) {
             line("♪ " + Audio.track.title + " — " + (Audio.playing ? "play" : "pause"), "ok");
             break;
           }
-          case "snake":
-            WM.open("snake");
-            line("→ snake.app", "ok");
+          case "breach":
+            WM.open("breach");
+            line("→ breach.protocol", "ok");
+            break;
+          case "netbypass":
+            WM.open("netbypass");
+            line("→ netbypass.protocol", "ok");
             break;
           case "matrix":
             startMatrix();

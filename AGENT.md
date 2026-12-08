@@ -7,6 +7,11 @@ Portfolio Web-OS professionnel pour `https://github.com/chelmooz`
 Parcours : Cybersécurité → Développement Agentique → AI Engineering.
 Stack : HTML5 / CSS3 / JavaScript Vanilla (ES Modules), WebGL (GLSL), Web Audio API. Aucune dépendance runtime. Hébergement statique.
 
+## Bloc 14 — Bureau « Dossier Recruteur » + UX/SEO Polish
+- *Fichiers :* `js/core/device.js`, `js/ui/shell.js`, `js/apps/explorer.js`, `css/layout.css`, `css/responsive.css`, `index.html`, `js/main.js`, `js/core/i18n.js`, `js/core/device.js`, `tests/tdd-suite.js`, `tests/monkey.js`, `AGENT.md`, `MEMORY.md`, `TODO_PROGRESS.md`.
+- *Contrats exposés :* `detectDevice({ua,width,touchPoints,coarse})` pure → `"desktop"|"tablet"|"mobile"` ; `window.__OS__.device` expose `{type, ua, width, touchPoints, coarse, detect}` ; `explorer.applyOptions({view, repo})` pour navigation directe ; bureau 4 fichiers (`cv`, `jarvis`, `maieutik`, `start-here`) remplaçant les 6 apps dupliquées ; widget `.mini` supprimé ; viewport zoomable ; OG/Twitter tags + `<noscript>` 7 repos.
+- *Décisions & leçons :* séparation claire Dock (apps) vs Bureau (documents directs) ; `detectDevice()` pure &amp; testable (UA/width/touch/coarse) ; auto-open adaptatif (desktop: profil+terminal, tablette: profil, mobile: rien) ; viewport accessible (zoom autorisé) ; `<noscript>` SEO-friendly avec 7 repos GitHub ; widget `.mini` redondant supprimé ; parité FR/EN maintenue.
+
 ## Règles Non Négociables
 1. Toujours relire `AGENT.md`, `MEMORY.md` et `TODO_PROGRESS.md` avant toute action.
 2. Toujours formuler une analyse Chain of Thought avant de coder.
@@ -30,11 +35,11 @@ Stack : HTML5 / CSS3 / JavaScript Vanilla (ES Modules), WebGL (GLSL), Web Audio 
 | `data-dock-app="<app>"` | boutons du dock |
 | `data-topbar-action="<action>"` | boutons de la barre supérieure |
 | `data-desktop-icon="<app>"` | icônes du bureau |
-| `data-window="<app>"` | une fenêtre par app : `profil`, `documents`, `terminal`, `music`, `contact`, `snake`, `settings`, `links` (jamais de doublon dans le DOM) |
+| `data-window="<app>"` | une fenêtre par app : `profil`, `documents`, `terminal`, `music`, `contact`, `breach`, `settings`, `links` (jamais de doublon dans le DOM) |
 | `data-terminal-input` / `data-terminal-output` | terminal kash |
 | `data-contact-message` / `data-contact-clear` / `data-contact-share-send` | Contact / Mail |
-| `window.__OS__` | objet de debug : `{ version, blocks[], bus, state, vfs, audio, snake }` — chaque bloc y expose son API |
-| `window.__OS__.snake.getState()` | retourne `{ direction, score, paused }` ; `direction` = direction demandée, mise à jour dès la réception de la touche |
+| `window.__OS__` | objet de debug : `{ version, blocks[], bus, state, vfs, audio, breach }` — chaque bloc y expose son API |
+| `window.__OS__.breach.getState()` | retourne `{ status, difficulty, score, timeRemaining, buffer, targets, completedTargets, selectedCell }` ; API pour tests TDD/Monkey |
 
 ## Exécution des tests
 - Serveur statique obligatoire (les ES Modules ne chargent pas en `file://`) : `npm run serve` (ou `python3 -m http.server 8000`).

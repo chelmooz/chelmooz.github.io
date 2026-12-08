@@ -20,7 +20,7 @@
  *   [data-window="<app>"]                                       → une fenêtre par app
  *   [data-terminal-input] [data-terminal-output]                → terminal kash
  *   [data-contact-message] [data-contact-clear] [data-contact-share-send] → contact
- *   window.__OS__.snake.getState() → { direction, score, paused }  (direction = direction demandée, mise à jour dès la touche)
+ *   window.__OS__.breach.getState() → { status, difficulty, score, timeRemaining, buffer, targets, completedTargets, selectedCell }  (API pour tests)
  */
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,7 +52,7 @@ const FUZZ_PAYLOADS = [
   "A".repeat(10000),
   "🚀🔥💻\n\t\0nullbyte",
   "music play",
-  "snake",
+  "breach",
   "matrix",
   "rm -rf /",
   ";;; && || `whoami` $(id)",
@@ -265,29 +265,28 @@ export async function runMonkeySuite(options = {}) {
       };
     });
 
-    // --- 4. Isolation du focus clavier : Snake ne réagit pas quand le Terminal est actif ---
-    await scenario("Keyboard Focus Isolation (Snake vs Terminal)", async () => {
+    // --- 4. Isolation du focus clavier : Breach ne réagit pas quand le Terminal est actif ---
+    await scenario("Keyboard Focus Isolation (Breach vs Terminal)", async () => {
       const input = $("[data-terminal-input]");
-      const snake = win.__OS__?.snake;
-      if (!input || !snake?.getState) return { skip: true, detail: "Snake/Terminal absents (Blocs 7 et 10)" };
-      const baseline = snake.getState().direction;
+      const breach = win.__OS__?.breach;
+      if (!input || !breach?.getState) return { skip: true, detail: "Breach/Terminal absents" };
+      const baseline = breach.getState().status;
       input.focus();
-      // Les 4 directions : un Snake qui écoute hors focus changera forcément de direction au moins une fois.
       const changedBy = [];
-      for (const k of ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "w", "a", "s", "d"]) {
+      for (const k of ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "w", "a", "s", "d", " "]) {
         input.dispatchEvent(keyEvent("keydown", k));
         doc.body.dispatchEvent(keyEvent("keydown", k));
-        if (snake.getState().direction !== baseline) changedBy.push(k);
+        if (breach.getState().status !== baseline) changedBy.push(k);
       }
       await sleep(opts.delayMs * 4);
       const focusKept = doc.activeElement === input;
       return {
         pass: changedBy.length === 0 && focusKept,
         detail: changedBy.length
-          ? `Snake a réagi hors focus (touches : ${changedBy.join(", ")})`
+          ? `Breach a réagi hors focus (touches : ${changedBy.join(", ")})`
           : !focusKept
             ? "le Terminal a perdu le focus"
-            : "Snake ignore le clavier hors focus",
+            : "Breach ignore le clavier hors focus",
       };
     });
 

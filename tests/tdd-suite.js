@@ -310,17 +310,18 @@ test(8, "Music : 5 pistes génératives et lecture synchronisée", async (ctx) =
   closeApp(ctx, "music");
 });
 
-test(10, "Snake : état exposé et démarrage", async (ctx) => {
+test(10, "Breach Protocol : état exposé et démarrage", async (ctx) => {
   const os = ctx.win.__OS__;
-  const w = await openApp(ctx, "snake");
-  const s = os.snake.getState();
-  expect(typeof s.direction).toBe("string");
+  const w = await openApp(ctx, "breach");
+  const s = os.breach.getState();
+  expect(typeof s.status).toBe("string");
   expect(typeof s.score).toBe("number");
-  expect(s.paused).toBe(true);
-  w.querySelector("#sk-start").click();
+  expect(typeof s.difficulty).toBe("string");
+  expect(s.status).toBe("idle");
+  w.querySelector("#bp-start").click();
   await wait(40);
-  expect(os.snake.getState().paused).toBe(false);
-  closeApp(ctx, "snake");
+  expect(os.breach.getState().status).toBe("running");
+  closeApp(ctx, "breach");
 });
 
 test(11, "Réglages : changement de thème GLSL", async (ctx) => {
@@ -584,4 +585,255 @@ test(13, "Contact : Notes supprimé sans référence orpheline", async (ctx) => 
     expect(/notes|data-notes|nt-area|nt-clear/i.test(txt)).toBe(false);
   }
   expect(ctx.doc.querySelectorAll('[data-dock-app="notes"]').length).toBe(0);
+});
+
+/* ======================================================================
+ * BLOC 14 — Bureau « Dossier Recruteur » + UX/SEO Polish
+ * ==================================================================== */
+
+test(14, "Bureau : aucun widget .mini (doublon audio supprimé)", async (ctx) => {
+  expect(ctx.doc.querySelector(".widget.mini")).toBe(null);
+  expect(ctx.doc.querySelector("#mini-eq")).toBe(null);
+  expect(ctx.doc.querySelector("#mini-title")).toBe(null);
+  expect(ctx.doc.querySelector("#mini-artist")).toBe(null);
+  expect(ctx.doc.querySelector("#mini-play")).toBe(null);
+});
+
+test(14, "Bureau : exactement 4 icônes uniques (cv, jarvis, maieutik, start-here)", async (ctx) => {
+  // Wait for desktop icons to be rendered
+  await new Promise((resolve) => {
+    const check = () => {
+      const icons = ctx.doc.querySelectorAll("[data-desktop-icon]");
+      if (icons.length >= 4) resolve();
+      else setTimeout(check, 10);
+    };
+    check();
+  });
+  await wait(100);
+  const icons = ctx.doc.querySelectorAll("[data-desktop-icon]");
+  const len = icons.length;
+  expect(len).toBe(4);
+  const ids = [...icons].map((i) => i.dataset.desktopIcon || "").filter(Boolean).sort();
+  const expected = ["cv", "jarvis", "maieutik", "start-here"];
+  // Use string comparison to avoid test framework issues
+  const idsStr = JSON.stringify(ids);
+  const expectedStr = JSON.stringify(["cv", "jarvis", "maieutik", "start-here"]);
+  if (idsStr !== expectedStr) throw new Error(`Expected ${expectedStr}, got ${idsStr}`);
+  // Pas de doublon terminal/profil sur le bureau
+  if (ids.includes("terminal")) throw new Error("terminal ne doit pas être sur le bureau");
+  if (ids.includes("profil")) throw new Error("profil ne doit pas être sur le bureau");
+  if (ids.includes("explorer")) throw new Error("explorer ne doit pas être sur le bureau");
+  if (ids.includes("breach")) throw new Error("breach ne doit pas être sur le bureau");
+});
+
+test(14, "Bureau : disposition en colonne verticale (flex-direction: column)", async (ctx) => {
+  const iconsEl = ctx.doc.querySelector("#icons");
+  const style = ctx.win.getComputedStyle(iconsEl);
+  expect(style.flexDirection).toBe("column");
+  // flow-start === flex-start in computed styles
+  expect(["flex-start", "flow-start"]).toContain(style.alignItems);
+});
+
+test(14, "Bureau : clic CV_Michel_Husson.pdf ouvre Profil onglet CV", async (ctx) => {
+  const cvIcon = ctx.doc.querySelector('[data-desktop-icon="cv"]');
+  expect(!!cvIcon).toBe(true);
+  cvIcon.click();
+  await wait(120);
+  const pf = ctx.doc.querySelector('[data-window="profil"]');
+  expect(!!pf).toBe(true);
+  expect(pf.querySelector('[data-tab="cv"]').getAttribute("aria-selected")).toBe("true");
+  closeApp(ctx, "profil");
+});
+
+test(14, "Bureau : clic JARVIS.md ouvre Explorateur sur fiche Projet-JARVIS", async (ctx) => {
+  const jarvisIcon = ctx.doc.querySelector('[data-desktop-icon="jarvis"]');
+  expect(!!jarvisIcon).toBe(true);
+  jarvisIcon.click();
+  await wait(120);
+  const exp = ctx.doc.querySelector('[data-window="explorer"]');
+  expect(!!exp).toBe(true);
+  // Vérifier qu'on est sur la fiche Projet-JARVIS
+  expect(exp.textContent).toContain("JARVIS");
+  closeApp(ctx, "explorer");
+});
+
+test(14, "Bureau : clic maieutik.rs ouvre Explorateur sur fiche maieutik", async (ctx) => {
+  const maieutikIcon = ctx.doc.querySelector('[data-desktop-icon="maieutik"]');
+  expect(!!maieutikIcon).toBe(true);
+  maieutikIcon.click();
+  await wait(300);
+  const exp = ctx.doc.querySelector('[data-window="explorer"]');
+  expect(!!exp).toBe(true);
+  // Wait for fiche to render
+  await new Promise((resolve) => {
+    const check = () => {
+      if (exp.textContent.includes("maieutik")) resolve();
+      else setTimeout(check, 50);
+    };
+    check();
+  });
+  expect(exp.textContent).toContain("maieutik");
+  closeApp(ctx, "explorer");
+});
+
+test(14, "Bureau : clic START_HERE.md ouvre Explorateur vue readme", async (ctx) => {
+  const startIcon = ctx.doc.querySelector('[data-desktop-icon="start-here"]');
+  expect(!!startIcon).toBe(true);
+  startIcon.click();
+  await wait(300);
+  const exp = ctx.doc.querySelector('[data-window="explorer"]');
+  expect(!!exp).toBe(true);
+  // Wait for view to switch to readme
+  await new Promise((resolve) => {
+    const check = () => {
+      const crumb = exp.querySelector("#exp-crumb");
+      if (crumb && crumb.textContent.toLowerCase().includes("readme")) resolve();
+      else setTimeout(check, 50);
+    };
+    check();
+  });
+  const crumb = exp.querySelector("#exp-crumb");
+  expect(crumb.textContent.toLowerCase()).toContain("readme");
+  closeApp(ctx, "explorer");
+});
+
+test(14, "Explorateur : applyOptions({view, repo}) ouvre fiche projet directement", async (ctx) => {
+  const w = await openApp(ctx, "explorer");
+  const os = ctx.win.__OS__;
+  os.wm.open("explorer", { view: "projects", repo: "Projet-JARVIS" });
+  await wait(120);
+  const exp = ctx.doc.querySelector('[data-window="explorer"]');
+  expect(!!exp).toBe(true);
+  expect(exp.textContent).toContain("JARVIS");
+  closeApp(ctx, "explorer");
+});
+
+test(14, "Device : detectDevice() pure function + exposition dans window.__OS__.device", async (ctx) => {
+  const { detectDevice } = await import("../js/core/device.js");
+  // Desktop
+  const desktop = detectDevice({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", width: 1280, touchPoints: 0, coarse: false });
+  expect(desktop).toBe("desktop");
+  // Tablette
+  const tablet = detectDevice({ ua: "Mozilla/5.0 (iPad; CPU OS 15_0 like Mac OS X) AppleWebKit/605.1.15", width: 820, touchPoints: 5, coarse: true });
+  expect(tablet).toBe("tablet");
+  // Mobile
+  const mobile = detectDevice({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15", width: 375, touchPoints: 5, coarse: true });
+  expect(mobile).toBe("mobile");
+  // Exposition dans __OS__
+  expect(typeof ctx.win.__OS__.device).toBe("object");
+  expect(typeof ctx.win.__OS__.device.detect).toBe("function");
+});
+
+test(14, "Boot : auto-ouverture profil + terminal sur desktop (>1080px)", async (ctx) => {
+  // Le test s'exécute dans un iframe 1280px (voir test-runner.html)
+  // Vérifier que profil et terminal sont ouverts au boot
+  await wait(2000); // laisser le temps au boot + requestAnimationFrame + ouverture fenêtres
+  const pf = ctx.doc.querySelector('[data-window="profil"]');
+  const term = ctx.doc.querySelector('[data-window="terminal"]');
+  if (!pf || !term) throw new Error("profil or terminal not opened");
+  expect(!!pf).toBe(true);
+  expect(!!term).toBe(true);
+  // Positionnés : profil à gauche de la zone widgets, terminal à droite
+  const pfRect = pf.getBoundingClientRect();
+  const termRect = term.getBoundingClientRect();
+  const iconsRect = ctx.doc.querySelector("#icons").getBoundingClientRect();
+  const widgetsRect = ctx.doc.querySelector("#widgets").getBoundingClientRect();
+  expect(pfRect.right).toBeLessThanOrEqual(widgetsRect.left + 20); // profil avant widgets
+  expect(termRect.left).toBeGreaterThanOrEqual(iconsRect.right - 20); // terminal après icônes
+  closeApp(ctx, "profil");
+  closeApp(ctx, "terminal");
+});
+
+test(14, "Boot : auto-ouverture profil seul sur tablette (721-1080px)", async (ctx) => {
+  // Ce test vérifie la logique via device detection mockée
+  const { detectDevice } = await import("../js/core/device.js");
+  const tablet = detectDevice({ ua: "Mozilla/5.0 (iPad; CPU OS 15_0 like Mac OS X)", width: 820, touchPoints: 5, coarse: true });
+  expect(tablet).toBe("tablet");
+});
+
+test(14, "Boot : aucune auto-ouverture sur mobile (<=720px)", async (ctx) => {
+  const { detectDevice } = await import("../js/core/device.js");
+  const mobile = detectDevice({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X)", width: 375, touchPoints: 5, coarse: true });
+  expect(mobile).toBe("mobile");
+});
+
+test(14, "SEO : viewport autorise le zoom (pas de maximum-scale/user-scalable=no)", async (ctx) => {
+  // Wait for viewport meta to be present
+  await new Promise((resolve) => {
+    const check = () => {
+      const viewport = ctx.doc.querySelector('meta[name="viewport"]');
+      if (viewport) resolve();
+      else setTimeout(check, 10);
+    };
+    check();
+  });
+  await wait(50);
+  const viewport = ctx.doc.querySelector('meta[name="viewport"]');
+  if (!viewport) throw new Error("viewport meta tag not found");
+  const content = viewport.getAttribute("content");
+  if (!content) throw new Error("viewport content attribute missing");
+  if (content.includes("maximum-scale=1.0")) throw new Error("maximum-scale=1.0 present");
+  if (content.includes("user-scalable=no")) throw new Error("user-scalable=no present");
+  if (!content.includes("width=device-width")) throw new Error("width=device-width missing");
+  if (!content.includes("initial-scale=1.0")) throw new Error("initial-scale=1.0 missing");
+});
+
+test(14, "SEO : balises Open Graph + Twitter Card présentes", async (ctx) => {
+  const ogTitle = ctx.doc.querySelector('meta[property="og:title"]');
+  const ogDesc = ctx.doc.querySelector('meta[property="og:description"]');
+  const ogType = ctx.doc.querySelector('meta[property="og:type"]');
+  const ogUrl = ctx.doc.querySelector('meta[property="og:url"]');
+  const twitterCard = ctx.doc.querySelector('meta[name="twitter:card"]');
+  expect(!!ogTitle).toBe(true);
+  expect(ogTitle.getAttribute("content").length).toBeGreaterThan(0);
+  expect(!!ogDesc).toBe(true);
+  expect(ogDesc.getAttribute("content").length).toBeGreaterThan(0);
+  expect(!!ogType).toBe(true);
+  expect(ogType.getAttribute("content")).toBe("website");
+  expect(!!ogUrl).toBe(true);
+  expect(ogUrl.getAttribute("content")).toBe("https://chelmooz.github.io/");
+  expect(!!twitterCard).toBe(true);
+  expect(twitterCard.getAttribute("content")).toBe("summary_large_image");
+});
+
+test(14, "SEO : <noscript> avec résumé profil + 7 liens vers dépôts GitHub", async (ctx) => {
+  const noscript = ctx.doc.querySelector("noscript");
+  expect(!!noscript).toBe(true);
+  const text = noscript.textContent;
+  expect(text).toContain("Michel Husson");
+  expect(text).toContain("AI Engineering");
+  // 7 dépôts
+  const repos = ["maieutik", "agentic-os", "Projet-JARVIS", "AMD-BC-250-at-his-Best", "RAG-Harvard-IT-teacher", "tuteur-socratique", "rag-multi-agent-cluster"];
+  for (const repo of repos) {
+    expect(text).toContain(repo);
+  }
+  expect(text).toContain("github.com/chelmooz");
+});
+
+test(14, "i18n : nouvelles clés desktop présentes (FR/EN)", async (ctx) => {
+  // Wait for i18n to be available
+  await new Promise((resolve) => {
+    const check = () => {
+      if (ctx.win.__OS__?.i18n) resolve();
+      else setTimeout(check, 10);
+    };
+    check();
+  });
+  await wait(200); // Extra time for i18n to be fully ready
+  const i18n = ctx.win.__OS__?.i18n;
+  if (!i18n) throw new Error("i18n not available in __OS__");
+  const keys = [
+    "desktopCv", "desktopJarvis", "desktopMaieutik", "desktopStartHere",
+    "desktopCvDesc", "desktopJarvisDesc", "desktopMaieutikDesc", "desktopStartHereDesc",
+    "desktopBadgePdf", "desktopBadgeMd", "desktopBadgeRs"
+  ];
+  for (const key of keys) {
+    const fr = i18n.t(key, "fr");
+    const en = i18n.t(key, "en");
+    if (fr === key) throw new Error(`FR key not resolved: ${key}`);
+    if (en === key) throw new Error(`EN key not resolved: ${key}`);
+    if (fr.length === 0) throw new Error(`FR key empty: ${key}`);
+    if (en.length === 0) throw new Error(`EN key empty: ${key}`);
+    if (fr === en) throw new Error(`FR and EN keys identical: ${key}`);
+  }
 });

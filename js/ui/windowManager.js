@@ -62,7 +62,7 @@ export function createWindowManager(env) {
     const x = clamp(Number.isFinite(optX) ? optX : cascade.x + (wins.size % 5) * 28, 8, Math.max(8, b.w - ww - 8));
     const y = clamp(Number.isFinite(optY) ? optY : cascade.y + (wins.size % 5) * 24, 8, Math.max(8, b.h - wh - 8));
     const win = el("div", {
-      class: "window " + (appId === "snake" ? "snake-window" : ""),
+      class: "window",
       "data-window": appId,
       style: "left:" + x + "px;top:" + y + "px;width:" + ww + "px;height:" + wh + "px;z-index:" + ++z,
     });

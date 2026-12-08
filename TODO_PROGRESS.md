@@ -22,8 +22,8 @@
   - Preuve : `js/core/audioEngine.js` (5 pistes génératives Web Audio) + `js/apps/music.js` · TDD B8 vert
 - [x] **Bloc 9** : Éditeur `Notes` (`localStorage`, export `.txt`, compteur mots/caractères) — remplacé par `Contact / Mail` au Bloc 13
   - Preuve historique : `js/apps/notes.js` : autosave 400 ms, corbeille + Annuler, export blob · TDD B9 + Monkey 10k
-- [x] **Bloc 10** : Jeu `Snake` (`<canvas>`, `SCORE`/`BEST`, isolation stricte du focus clavier)
-  - Preuve : `js/apps/snake.js` + `getSnakeState()` · TDD B10 · Monkey focus isolation vert
+- [x] **Bloc 10** : Jeu `Snake` (`<canvas>`, `SCORE`/`BEST`, isolation stricte du focus clavier) — remplacé par `Breach Protocol` au Bloc 14
+  - Preuve historique : `js/apps/snake.js` + `getSnakeState()` · TDD B10 · Monkey focus isolation vert
 - [x] **Bloc 11** : `Réglages` (thèmes, langue, perf, animations, sons UI) + `Liens` + Audit final complet
   - Preuve : `js/apps/{settings,links}.js`, `window.__OS__` unifié, `npm test` → TDD 29/29, Monkey 6/6, 0 erreur runtime (seeds 7, 132141718, 1907854751)
 - [x] **Bloc 12** : Intégration CV PDF + Profil 3 onglets (`Aperçu` / `CV` / `Stack & Méthode`), VFS Documents, commande terminal `cv`, options génériques `WM.open(appId, opts)`
@@ -32,3 +32,5 @@
    - Preuve : https://chelmooz.github.io/ — HTTP 200, `window.__OS__.ready === true`, version 1.0.0, 12 blocs, 8 apps au dock, GitHub API `api`, WebGL `webgl`, 0 erreur console
 - [x] **Bloc 13** : Remplacement de `Notes` par `Contact / Mail` (2 onglets ARIA, brouillon `contactDraft`, partage du dossier avec CC, `buildMailtoUrl` pur et sécurisé)
    - Preuve : `js/apps/contact.js` (`buildMailtoUrl`, validation emails, anti-CRLF, body ≤ 1800 + `…`) ; dock/registry `contact` ; terminal `mail`/`contact` ; i18n FR/EN ; `notes.js` supprimé ; TDD B13 5 tests ; `npm test` → TDD 41/41, Monkey 6/6, 0 erreur runtime (seed 1613231762)
+- [x] **Bloc 14** : Remplacement de `Snake` par `Breach Protocol` (matrice hexadécimale, buffer alterné, 3 séquences cibles, 3 difficultés aléatoires, score persistant, API de debug)
+   - Preuve : `js/apps/breach.js` (génération solvable, buffer alterné ligne/colonne, 3 séquences, 3 difficultés, score persistant, `getBreachState()`) ; dock/registry `breach` ; terminal `breach` ; i18n FR/EN ; `snake.js` supprimé ; TDD B10/B14 · Monkey focus isolation vert ; `npm test` → TDD 57/57, Monkey 6/6, 0 erreur runtime

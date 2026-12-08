@@ -11,6 +11,7 @@ import { FALLBACK_REPOS, repoColor } from "./core/repoData.js";
 import { createVFS } from "./core/vfs.js";
 import { createAudio } from "./core/audioEngine.js";
 import { createGlsl } from "./core/glslEngine.js";
+import { detectDevice } from "./core/device.js";
 import { $, $$, el, esc, clamp, lerp, pad } from "./ui/dom.js";
 import { icon } from "./ui/icons.js";
 import { createToast } from "./ui/toast.js";
@@ -18,7 +19,7 @@ import { createConfirmDialog } from "./ui/dialog.js";
 import { createWindowManager } from "./ui/windowManager.js";
 import { createShell } from "./ui/shell.js";
 import { createApps, DOCK_APPS } from "./apps/registry.js";
-import { getSnakeState } from "./apps/snake.js";
+import { getBreachState } from "./apps/breach.js";
 
 export const VERSION = "1.0.0";
 
@@ -71,13 +72,13 @@ function boot() {
   const canvas = document.getElementById("bg-canvas");
   const GLSL = createGlsl({ canvas, themes: THEMES, getTheme: () => S.theme, getSettings: () => S, getEnergy: () => Audio.energy(), bus });
 
-  let apps = {};
   const env = {
     $, $$, el, esc, clamp, lerp, pad, icon, bus, store: storage, storage, i18n, t, getLang,
     S, THEMES, DEFAULTS, rgbStr, Audio, GLSL, VFS, REPOS, repoColor, FALLBACK_REPOS, DOCK_APPS,
     setSetting, saveSettings, applyHtmlFlags,
     getApps: () => apps,
   };
+  let apps = {};
 
   const WM = createWindowManager(env);
   env.WM = WM;
@@ -99,20 +100,98 @@ function boot() {
   const glOk = GLSL.init();
   shell.init();
 
-  bus.on("wm:open", shell.updateDock);
+  // Device detection & auto-open windows
+  const ua = navigator.userAgent;
+  const width = window.innerWidth;
+  const touchPoints = navigator.maxTouchPoints || 0;
+  const coarse = window.matchMedia("(pointer: coarse)").matches;
+  const deviceType = detectDevice({ ua, width, touchPoints, coarse });
+
+  // Expose device info in __OS__ (will be added to __OS__ below)
+  const deviceInfo = {
+    type: deviceType,
+    ua,
+    width,
+    touchPoints,
+    coarse,
+    detect: detectDevice,
+  };
+
+  // Auto-open windows based on device (deferred to next frame for DOM readiness)
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      if (deviceType === "desktop") {
+        const bounds = { w: window.innerWidth, h: window.innerHeight };
+        const iconsEl = document.getElementById("icons");
+        const widgetsEl = document.getElementById("widgets");
+        const iconsRight = iconsEl ? iconsEl.getBoundingClientRect().right : bounds.w * 0.3;
+        const widgetsLeft = widgetsEl ? widgetsEl.getBoundingClientRect().left : bounds.w * 0.7;
+
+        // Ensure apps are registered; if not, wait a bit more
+        const apps = env.apps || (typeof env.getApps === "function" ? env.getApps() : {});
+        if (!apps.profil || !apps.terminal) {
+          console.warn("[Boot] Apps not ready, waiting...");
+          setTimeout(() => {
+            const profilWin = WM.open("profil", {
+              x: Math.max(16, iconsRight + 16),
+              y: 80,
+              w: 590,
+              h: 520,
+              tab: "overview",
+            });
+            const terminalWin = WM.open("terminal", {
+              x: Math.min(bounds.w - 520 - 16, widgetsLeft - 520 - 16),
+              y: 80,
+              w: 520,
+              h: 440,
+            });
+            if (!profilWin || !terminalWin) {
+              console.warn("[Boot] Auto-open failed on retry");
+            }
+          }, 200);
+          return;
+        }
+
+        const tryOpen = (attempt = 0) => {
+          if (attempt > 3) return;
+          const profilWin = WM.open("profil", {
+            x: Math.max(16, iconsRight + 16),
+            y: 80,
+            w: 590,
+            h: 520,
+            tab: "overview",
+          });
+          const terminalWin = WM.open("terminal", {
+            x: Math.min(bounds.w - 520 - 16, widgetsLeft - 520 - 16),
+            y: 80,
+            w: 520,
+            h: 440,
+          });
+          if (!profilWin || !terminalWin) {
+            console.warn("[Boot] Auto-open attempt", attempt + 1, "failed, retrying in 200ms");
+            setTimeout(() => tryOpen(attempt + 1), 200);
+          }
+        };
+        tryOpen(0);
+      } else if (deviceType === "tablet") {
+        WM.open("profil", { tab: "overview" });
+      }
+      // mobile: no auto-open
+    }, 0);
+  });
   bus.on("wm:close", shell.updateDock);
   bus.on("wm:minimize", shell.updateDock);
 
   const lb = document.getElementById("lang-btn");
   if (lb) lb.textContent = i18n.lang.toUpperCase();
 
-  const blocks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-  document.documentElement.dataset.block = "13";
-  root.dataset.block = "13";
+  const blocks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+  document.documentElement.dataset.block = "14";
+  root.dataset.block = "14";
 
   window.__OS__ = {
     version: VERSION,
-    block: 13,
+    block: 14,
     blocks,
     ready: false,
     bus,
@@ -126,12 +205,20 @@ function boot() {
     audio: Audio,
     wm: WM,
     apps,
-    snake: { getState: getSnakeState },
+    breach: { getState: getBreachState },
     getLang,
     getLangs: () => Object.keys(i18n.dicts),
     setLang: (l) => env.setLang(l),
-    keys: () => ({ block: 13, version: VERSION }),
+    keys: () => ({ block: 14, version: VERSION }),
     meta: { webgl: glOk ? "webgl" : "css-fallback", perf: S.perf, theme: S.theme },
+    device: {
+      type: deviceType,
+      ua,
+      width,
+      touchPoints,
+      coarse,
+      detect: detectDevice,
+    },
   };
 
   github
