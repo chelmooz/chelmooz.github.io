@@ -1,0 +1,33 @@
+@media (max-width: 1080px) {
+  #desktop { grid-template-columns: 1fr; grid-template-areas: "topbar" "icons"; }
+  #widgets { display: none; }
+}
+
+@media (max-width: 760px) {
+  #topnav { display: none; }
+  .spot-btn { min-width: 0; }
+  .spot-btn span { display: none; }
+  .tb-center { justify-content: flex-end; }
+  #icons { grid-template-columns: repeat(auto-fill, 82px); padding: 16px; }
+  .dicon { width: 82px; }
+  .dicon .glyph { width: 50px; height: 50px; }
+  #dock { gap: 5px; padding: 7px 9px; }
+  .dock-item { width: 40px; height: 40px; border-radius: 11px; }
+  .dock-item svg { width: 20px; height: 20px; }
+  .window { border-radius: 10px; }
+}
+
+@media (max-width: 520px) {
+  .brand .os { display: none; }
+  .clock .datepart { display: none; }
+  .theme-sw span { display: none; }
+  .exp-side { width: 56px; }
+  .exp-side button span { display: none; }
+  .exp-side button { justify-content: center; }
+  .filegrid { grid-template-columns: 1fr 1fr; }
+  .themes { grid-template-columns: repeat(5, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

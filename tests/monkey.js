@@ -1,0 +1,283 @@
+/**
+ * tests/monkey.js — Harnais de Monkey Testing (Chaos QA) pour le Web-OS.
+ *
+ * Différences clés avec la v1 :
+ *  - cible une fenêtre explicite (`target`, typiquement l'iframe de l'app) ;
+ *  - hasard reproductible (seed) : un échec peut être rejoué à l'identique ;
+ *  - chaque scénario est isolé (try/catch) : une exception = FAIL, jamais un PASS silencieux ;
+ *  - statut SKIP si l'élément ciblé n'existe pas encore (bloc non construit) ;
+ *  - vrais tests : focus Snake/Terminal via l'état du jeu, resize via iframes de largeurs réelles,
+ *    XSS via inspection du DOM de sortie, doublons de fenêtres.
+ *
+ * Usage :
+ *   - test-runner.html (recommandé)
+ *   - DevTools, sur la page de l'app :
+ *       const { runMonkeySuite } = await import("/tests/monkey.js");
+ *       await runMonkeySuite({ iterations: 60, seed: 1234 });
+ *
+ * Hooks attendus (voir AGENT.md) :
+ *   [data-dock-app] [data-topbar-action] [data-desktop-icon]  → déclencheurs UI
+ *   [data-window="<app>"]                                       → une fenêtre par app
+ *   [data-terminal-input] [data-terminal-output]                → terminal kash
+ *   [data-notes-textarea] [data-notes-clear]                    → notes
+ *   window.__OS__.snake.getState() → { direction, score, paused }  (direction = direction demandée, mise à jour dès la touche)
+ */
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** PRNG mulberry32 : déterministe pour une seed donnée. */
+export function createRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FUZZ_PAYLOADS = [
+  "",
+  "   ",
+  "help",
+  "ls -la /",
+  "cd ../../../../../../etc/passwd",
+  "cat ../../../../etc/shadow",
+  "cat nonexistent_file.txt",
+  "<script>window.__XSS_TRIGGERED__ = true</script>",
+  "<img src=x onerror='window.__XSS_TRIGGERED__=true'>",
+  "<svg onload='window.__XSS_TRIGGERED__=true'>",
+  "\"><iframe srcdoc='<script>parent.__XSS_TRIGGERED__=true</script>'>",
+  "javascript:window.__XSS_TRIGGERED__=true",
+  "A".repeat(10000),
+  "🚀🔥💻\n\t\0nullbyte",
+  "music play",
+  "snake",
+  "matrix",
+  "rm -rf /",
+  ";;; && || `whoami` $(id)",
+];
+
+const DEFAULTS = {
+  iterations: 40,
+  delayMs: 15,
+  viewports: [375, 768, 1280, 1920],
+  appUrl: new URL("../index.html", import.meta.url).href,
+  silent: false,
+};
+
+export async function runMonkeySuite(options = {}) {
+  const opts = { ...DEFAULTS, ...options };
+  const win = opts.target ?? window;
+  const doc = win.document;
+  const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+  const rand = createRng(seed);
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+
+  const errors = [];
+  const results = [];
+  const $ = (sel) => doc.querySelector(sel);
+  const $$ = (sel) => [...doc.querySelectorAll(sel)];
+
+  // --- Capture des erreurs de la fenêtre CIBLE (JS, promesses, console.error) ---
+  const onError = (e) => errors.push(`RuntimeError: ${e.message || e}`);
+  const onRejection = (e) => errors.push(`UnhandledRejection: ${e.reason?.message ?? e.reason}`);
+  const origConsoleError = win.console.error;
+  win.console.error = (...args) => {
+    errors.push(`console.error: ${args.map(String).join(" ").slice(0, 200)}`);
+    origConsoleError.apply(win.console, args);
+  };
+  win.addEventListener("error", onError);
+  win.addEventListener("unhandledrejection", onRejection);
+  win.__XSS_TRIGGERED__ = false;
+
+  const origConfirm = win.confirm;
+  win.confirm = () => true; // un confirm() réel bloquerait le test
+
+  const keyEvent = (type, key, extra = {}) =>
+    new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, ...extra });
+
+  /** Un scénario retourne { pass, detail } ou { skip, detail }. Toute exception = FAIL. */
+  const scenario = async (name, fn) => {
+    try {
+      const r = await fn();
+      if (r.skip) results.push({ name, status: "SKIP", detail: r.detail });
+      else results.push({ name, status: r.pass ? "PASS" : "FAIL", detail: r.detail ?? "" });
+    } catch (e) {
+      results.push({ name, status: "FAIL", detail: `Exception : ${e.message}` });
+    }
+  };
+
+  try {
+    // --- 1. Spam de clics Dock / Topbar / icônes bureau + invariants DOM ---
+    await scenario("Dock & Topbar Click Spam", async () => {
+      const triggers = $$("[data-dock-app], [data-topbar-action], [data-desktop-icon]");
+      if (!triggers.length) return { skip: true, detail: "aucun déclencheur (Bloc 3 non construit)" };
+      const nodesBefore = $$("*").length;
+      for (let i = 0; i < opts.iterations; i++) {
+        const el = pick(triggers);
+        el.dispatchEvent(new win.MouseEvent("mouseenter", { bubbles: true }));
+        el.dispatchEvent(new win.MouseEvent("mousemove", { bubbles: true }));
+        el.click();
+        if (i % 5 === 0) {
+          el.click();
+          el.click(); // double / triple clic
+        }
+        el.dispatchEvent(new win.MouseEvent("mouseleave", { bubbles: true }));
+        await sleep(opts.delayMs);
+      }
+      const names = $$("[data-window]").map((w) => w.dataset.window);
+      const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+      const nodesAfter = $$("*").length;
+      const leak = nodesAfter > nodesBefore * 3 + 200;
+      return {
+        pass: dupes.length === 0 && !leak,
+        detail: dupes.length
+          ? `fenêtres dupliquées : ${[...new Set(dupes)].join(", ")}`
+          : leak
+            ? `fuite DOM probable : ${nodesBefore} → ${nodesAfter} nœuds`
+            : `${opts.iterations} interactions, ${nodesBefore} → ${nodesAfter} nœuds, 0 doublon`,
+      };
+    });
+
+    // --- 2. Fuzzing du Terminal : XSS réel + traversée de chemins ---
+    await scenario("Terminal Fuzzing & XSS", async () => {
+      const input = $("[data-terminal-input]");
+      if (!input) return { skip: true, detail: "terminal absent (Bloc 7 non construit)" };
+      const output = $("[data-terminal-output]");
+      for (const payload of FUZZ_PAYLOADS) {
+        input.focus();
+        input.value = payload;
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        input.dispatchEvent(keyEvent("keydown", "Tab"));
+        input.dispatchEvent(keyEvent("keydown", "Enter"));
+        input.dispatchEvent(keyEvent("keydown", "ArrowUp"));
+        input.dispatchEvent(keyEvent("keydown", "ArrowDown"));
+        await sleep(opts.delayMs);
+      }
+      const injected = $$("[data-terminal-output] script, [data-terminal-output] img[src='x'], [data-terminal-output] svg[onload], [data-terminal-output] iframe");
+      const leakedPath = output && /root:.*:0:0:/.test(output.textContent);
+      const pass = win.__XSS_TRIGGERED__ === false && injected.length === 0 && !leakedPath;
+      return {
+        pass,
+        detail: pass
+          ? `${FUZZ_PAYLOADS.length} payloads inertes`
+          : win.__XSS_TRIGGERED__
+            ? "FAILLE XSS : code exécuté"
+            : injected.length
+              ? `${injected.length} élément(s) HTML injecté(s) dans la sortie (échappement manquant)`
+              : "contenu système réel exposé via cat/cd",
+      };
+    });
+
+    // --- 3. Notes : saisie massive, persistance, effacement ---
+    await scenario("Notes 10k Chars Stress", async () => {
+      const area = $("[data-notes-textarea]");
+      if (!area) return { skip: true, detail: "notes absentes (Bloc 9 non construit)" };
+      area.focus();
+      area.value = "X".repeat(10000);
+      area.dispatchEvent(new win.Event("input", { bubbles: true }));
+      await sleep(Math.max(opts.delayMs, 400)); // laisse passer un éventuel debounce d'autosave
+      const kept = area.value.length === 10000;
+      const clear = $("[data-notes-clear]");
+      let cleared = true;
+      if (clear) {
+        clear.click();
+        await sleep(opts.delayMs);
+        cleared = area.value.length === 0;
+      }
+      return {
+        pass: kept && cleared,
+        detail: !kept ? "texte tronqué ou perdu" : !cleared ? "le bouton corbeille n'efface pas" : "saisie 10k conservée puis effacée",
+      };
+    });
+
+    // --- 4. Isolation du focus clavier : Snake ne réagit pas quand le Terminal est actif ---
+    await scenario("Keyboard Focus Isolation (Snake vs Terminal)", async () => {
+      const input = $("[data-terminal-input]");
+      const snake = win.__OS__?.snake;
+      if (!input || !snake?.getState) return { skip: true, detail: "Snake/Terminal absents (Blocs 7 et 10)" };
+      const baseline = snake.getState().direction;
+      input.focus();
+      // Les 4 directions : un Snake qui écoute hors focus changera forcément de direction au moins une fois.
+      const changedBy = [];
+      for (const k of ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "w", "a", "s", "d"]) {
+        input.dispatchEvent(keyEvent("keydown", k));
+        doc.body.dispatchEvent(keyEvent("keydown", k));
+        if (snake.getState().direction !== baseline) changedBy.push(k);
+      }
+      await sleep(opts.delayMs * 4);
+      const focusKept = doc.activeElement === input;
+      return {
+        pass: changedBy.length === 0 && focusKept,
+        detail: changedBy.length
+          ? `Snake a réagi hors focus (touches : ${changedBy.join(", ")})`
+          : !focusKept
+            ? "le Terminal a perdu le focus"
+            : "Snake ignore le clavier hors focus",
+      };
+    });
+
+    // --- 5. Redimensionnements réels : une iframe par largeur, test d'overflow horizontal ---
+    await scenario("Viewport Resize Stress", async () => {
+      if (!opts.viewports.length) return { skip: true, detail: "aucun viewport demandé" };
+      const problems = [];
+      for (const width of opts.viewports) {
+        const frame = document.createElement("iframe");
+        frame.style.cssText = `position:fixed;left:-20000px;top:0;border:0;width:${width}px;height:800px`;
+        frame.src = `${opts.appUrl}${opts.appUrl.includes("?") ? "&" : "?"}vw=${width}`;
+        document.body.append(frame);
+        try {
+          await Promise.race([
+            new Promise((res) => (frame.onload = res)),
+            sleep(8000).then(() => {
+              throw new Error("timeout de chargement");
+            }),
+          ]);
+          await sleep(120);
+          const root = frame.contentDocument.documentElement;
+          if (root.scrollWidth > frame.clientWidth + 1) problems.push(`${width}px : débordement horizontal (${root.scrollWidth}px)`);
+          if (!frame.contentWindow.__OS__) problems.push(`${width}px : bootstrap absent`);
+        } catch (e) {
+          problems.push(`${width}px : ${e.message}`);
+        } finally {
+          frame.remove();
+        }
+      }
+      return { pass: problems.length === 0, detail: problems.length ? problems.join(" · ") : `${opts.viewports.join(" / ")} px sans débordement` };
+    });
+
+    // --- 6. Zéro erreur runtime (toujours évalué en dernier) ---
+    await scenario("Zero Runtime Errors", async () => ({
+      pass: errors.length === 0,
+      detail: errors.length === 0 ? "0 erreur (JS, promesses, console.error)" : `${errors.length} erreur(s) : ${errors[0]}`,
+    }));
+  } finally {
+    win.removeEventListener("error", onError);
+    win.removeEventListener("unhandledrejection", onRejection);
+    win.console.error = origConsoleError;
+    win.confirm = origConfirm;
+  }
+
+  const report = {
+    passed: results.every((r) => r.status !== "FAIL"),
+    seed,
+    results,
+    errors,
+    summary: {
+      pass: results.filter((r) => r.status === "PASS").length,
+      fail: results.filter((r) => r.status === "FAIL").length,
+      skip: results.filter((r) => r.status === "SKIP").length,
+    },
+  };
+
+  if (!opts.silent) {
+    console.group(`🐒 RAPPORT MONKEY (seed ${seed})`);
+    console.table(results);
+    if (errors.length) console.error("Erreurs capturées :", errors);
+    console.groupEnd();
+  }
+  return report;
+}
+
+if (typeof window !== "undefined") window.runMonkeySuite = runMonkeySuite;

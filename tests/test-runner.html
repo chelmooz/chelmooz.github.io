@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chelmooz OS — Test Runner (TDD + Monkey)</title>
+  <style>
+    :root { color-scheme: light dark; --ok:#1a7f37; --ko:#cf222e; --skip:#9a6700; --bg:#fff; --fg:#1f2328; --mut:#656d76; --line:#d0d7de; }
+    @media (prefers-color-scheme: dark) { :root { --ok:#3fb950; --ko:#ff7b72; --skip:#d29922; --bg:#0d1117; --fg:#e6edf3; --mut:#8b949e; --line:#30363d; } }
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1.5rem; background: var(--bg); color: var(--fg); max-width: 960px; }
+    h1 { font-size: 1.25rem; margin: 0 0 .25rem; }
+    .sub { color: var(--mut); margin: 0 0 1rem; }
+    button { font: inherit; padding: .4rem .9rem; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 6px; cursor: pointer; }
+    #summary { margin: 1rem 0; font-weight: 600; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; }
+    th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--mut); font-weight: 500; }
+    .PASS { color: var(--ok); } .FAIL { color: var(--ko); font-weight: 700; } .SKIP { color: var(--skip); }
+    iframe { position: fixed; right: 0; bottom: 0; width: 1280px; height: 720px; opacity: 0; pointer-events: none; border: 0; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <h1>🧪 Chelmooz OS — Test Runner</h1>
+  <p class="sub">Suite TDD (non-régression blocs 0→N) puis Monkey Testing. Paramètres : <code>?monkey=0</code> · <code>?seed=123</code> · <code>?iterations=80</code> · <code>?block=3</code></p>
+  <button id="run">Relancer</button>
+  <div id="summary">Initialisation…</div>
+  <h2>TDD</h2><table id="tdd"></table>
+  <h2>Monkey</h2><table id="monkey"></table>
+  <iframe id="app" title="Application sous test" src="../index.html"></iframe>
+
+  <script type="module">
+    import { runTddSuite } from "./tdd-suite.js";
+    import { runMonkeySuite } from "./monkey.js";
+
+    const q = new URLSearchParams(location.search);
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const render = (el, head, rows) => {
+      el.innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>` +
+        rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i === r.statusIdx ? r[i] : ""}">${esc(c)}</td>`).join("")}</tr>`).join("");
+    };
+
+    async function loadApp() {
+      const frame = $("app");
+      frame.src = "../index.html?t=" + Date.now();
+      await new Promise((res) => (frame.onload = res));
+      await new Promise((r) => setTimeout(r, 150)); // laisse le bootstrap finir
+      return frame.contentWindow;
+    }
+
+    async function main() {
+      $("summary").textContent = "Exécution…";
+      const target = await loadApp();
+
+      const maxBlock = Number(q.get("block") ?? 99);
+      const tdd = await runTddSuite({ target, maxBlock });
+      render($("tdd"), ["Bloc", "Test", "Statut", "Détail"],
+        tdd.results.map((r) => Object.assign([r.block, r.name, r.status, r.detail], { statusIdx: 2 })));
+
+      let monkey = { passed: true, results: [], errors: [], seed: null };
+      if (q.get("monkey") !== "0") {
+        const app = await loadApp(); // DOM neuf pour le chaos
+        monkey = await runMonkeySuite({
+          target: app,
+          seed: q.has("seed") ? Number(q.get("seed")) : undefined,
+          iterations: Number(q.get("iterations") ?? 40),
+          silent: true,
+        });
+        render($("monkey"), ["Scénario", "Statut", "Détail"],
+          monkey.results.map((r) => Object.assign([r.name, r.status, r.detail], { statusIdx: 1 })));
+      }
+
+      const ok = tdd.passed && monkey.passed;
+      const pass = tdd.results.filter((r) => r.status === "PASS").length;
+      $("summary").innerHTML = `${ok ? "✅" : "❌"} TDD ${pass}/${tdd.total} · Monkey ${monkey.passed ? "OK" : "KO"} (seed ${esc(monkey.seed ?? "n/a")}) · ${monkey.errors.length} erreur(s) runtime`;
+      document.title = (ok ? "✅" : "❌") + " Test Runner";
+      window.__TEST_RESULT__ = { ok, tdd, monkey };
+    }
+
+    $("run").onclick = () => main().catch(showFatal);
+    const showFatal = (e) => {
+      $("summary").textContent = "❌ Erreur fatale du runner : " + e.message;
+      window.__TEST_RESULT__ = { ok: false, fatal: e.message };
+    };
+    main().catch(showFatal);
+  </script>
+</body>
+</html>

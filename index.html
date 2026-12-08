@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="description" content="chelmooz.os — portfolio Web-OS interactif : Cybersécurité, Développement Agentique, AI Engineering." />
+    <meta name="theme-color" content="#05070d" />
+    <title>chelmooz.os · portfolio</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c6cff'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='monospace'%3E%E2%97%86%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="css/reset.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/apps.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+  </head>
+  <body>
+    <div id="os-root">
+      <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+      <div id="desktop">
+        <header id="topbar">
+          <div class="tb-left">
+            <div class="brand"><span class="logo">◆</span><b>chelmooz</b><span class="os">.os</span></div>
+            <nav id="topnav"></nav>
+          </div>
+          <div class="tb-center">
+            <button id="spot-btn" class="spot-btn" aria-label="Recherche">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+              <span>Rechercher…</span><kbd>Ctrl K</kbd>
+            </button>
+          </div>
+          <div class="tb-right">
+            <button id="mute-btn" class="ic-btn" aria-pressed="false"></button>
+            <button id="lang-btn" class="ic-btn lang">FR</button>
+            <div id="clock" class="clock"></div>
+          </div>
+        </header>
+
+        <main id="icons"></main>
+
+        <aside id="widgets">
+          <div class="widget now-playing">
+            <div class="wn-cover" id="wn-cover"></div>
+            <div class="wn-meta">
+              <span class="wn-lbl">En lecture</span>
+              <b id="wn-title">—</b>
+              <span id="wn-artist">—</span>
+              <div class="wn-eq" id="wn-eq"></div>
+            </div>
+            <div class="wn-controls">
+              <button id="wn-prev" aria-label="Précédent"></button>
+              <button id="wn-play" aria-label="Lecture"></button>
+              <button id="wn-next" aria-label="Suivant"></button>
+            </div>
+          </div>
+
+          <div class="widget clock-widget">
+            <span class="wc-time" id="wc-time">00:00</span>
+            <span class="wc-date" id="wc-date"></span>
+          </div>
+
+          <div class="widget mini">
+            <div class="mini-eq" id="mini-eq"><i></i><i></i><i></i><i></i></div>
+            <div class="mini-meta"><b id="mini-title">—</b><span id="mini-artist">En pause</span></div>
+            <button id="mini-play" aria-label="Lecture"></button>
+          </div>
+        </aside>
+
+        <div id="windows"></div>
+        <div id="dock"></div>
+
+        <div id="spotlight" class="spotlight">
+          <div class="spot-panel">
+            <div class="spot-inputwrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+              <input id="spot-input" type="text" autocomplete="off" spellcheck="false" placeholder="Rechercher apps, projets, commandes…" />
+              <kbd>esc</kbd>
+            </div>
+            <div id="spot-results"></div>
+          </div>
+        </div>
+
+        <div id="toasts"></div>
+      </div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

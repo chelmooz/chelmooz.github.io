@@ -1,0 +1,106 @@
+/**
+ * js/core/i18n.js — Internationalisation FR/EN.
+ * Clés pointées ("apps.profil") résolues dans les dictionnaires imbriqués.
+ * Fallback : clé de langue courante → français → clé brute.
+ */
+export const DICTS = {
+  fr: {
+    search: "Recherche", clock: "Horloge", nowplaying: "En lecture", terminal: "Terminal", files: "Fichiers", projects: "Projets", links: "Liens",
+    apps: { profil: "Profil", explorer: "Documents", terminal: "Terminal", music: "Musique", notes: "Notes", snake: "Snake", settings: "Réglages", links: "Liens" },
+    open: "Ouvrir", close: "Fermer", minimize: "Réduire", maximize: "Agrandir", restore: "Restaurer",
+    saved: "Enregistré sur cet appareil", export: "Exporter .txt", clear: "Vider", words: "mots", chars: "caractères",
+    score: "Score", best: "Record", start: "Jouer", pause: "Pause", resume: "Reprendre", restart: "Rejouer", gameover: "Game Over",
+    snakeHint: "Flèches / WASD · Espace = pause", newBest: "Nouveau record !",
+    settings: "Réglages", theme: "Thème GLSL", language: "Langue", perf: "Performances", perfMax: "Qualité max", perfEco: "Éco",
+    animations: "Animations", animAll: "Toutes", animReduced: "Réduites", sounds: "Sons de l'interface", volume: "Volume",
+    glow: "Lueur", speed: "Vitesse", turbulence: "Turbulence", reset: "Réinitialiser", randomize: "Aléatoire",
+    quality: "Niveau de qualité", on: "Activés", off: "Coupés", prev: "Précédent", next: "Suivant",
+    profilRole: "AI Engineering · Dev Agentique · Cybersécurité", online: "Disponible · ouvert aux opportunités",
+    viewProjects: "Voir les projets", github: "GitHub", parcours: "Parcours", stack: "Stack",
+    p1: "Cybersécurité", p1d: "Systèmes Linux, hardening, analyse & diagnostic.",
+    p2: "Développement Agentique", p2d: "Systèmes multi-agents, diagnostic autonome, orchestration.",
+    p3: "AI Engineering", p3d: "IA locale, pipelines RAG, optimisation matérielle (AMD BC-250).",
+    bio: "Ingénieur orienté IA locale et systèmes autonomes. Je construis des pipelines RAG, des clusters multi-agents et j'optimise le matériel pour faire tourner l'IA en local — du silicium au modèle.",
+    documents: "Documents", pictures: "Images", readme: "readme.md", githubProjects: "Projets GitHub", searchFiles: "Rechercher…",
+    stars: "étoiles", forks: "forks", updated: "Mis à jour", viewRepo: "Voir le dépôt", back: "Retour", language2: "Langage",
+    noResults: "Aucun résultat", help: "aide", dir: "dossier", file: "fichier",
+    confirmClear: "Vider toutes les notes ?", confirmClearMsg: "Cette action efface le contenu enregistré sur cet appareil.", cancel: "Annuler", confirm: "Confirmer", undo: "Annuler l'action",
+    cleared: "Notes vidées", restored: "Notes restaurées", exported: "Fichier exporté", closed: "Fenêtre fermée",
+    trash: "Corbeille", trashEmpty: "Vider le bureau", trashMsg: "Fermer toutes les fenêtres ouvertes ?", allClosed: "Bureau vidé",
+    cmdHelp: "Commandes disponibles", unknown: "commande introuvable", welcome: "Bienvenue sur chelmooz.os",
+    typeHelp: "Tape 'help' pour la liste des commandes.", neofetch: "Profil système",
+    playlist: "Playlist", nowPlaying: "En lecture", paused: "En pause",
+    linksTitle: "Liens & dépôts", contact: "Contact", profile: "Profil GitHub",
+    spotlightPlaceholder: "Rechercher apps, projets, commandes…", spotApps: "Applications", spotProjects: "Projets", spotCommands: "Commandes",
+    langName: "Français", settingsDesc: "Personnalise le bureau, le fond et le son.",
+    themeNames: { nebula: "Nebula", ember: "Ember", abyss: "Abyss", acid: "Acid", mono: "Mono" },
+  },
+  en: {
+    search: "Search", clock: "Clock", nowplaying: "Now playing", terminal: "Terminal", files: "Files", projects: "Projects", links: "Links",
+    apps: { profil: "Profile", explorer: "Documents", terminal: "Terminal", music: "Music", notes: "Notes", snake: "Snake", settings: "Settings", links: "Links" },
+    open: "Open", close: "Close", minimize: "Minimize", maximize: "Maximize", restore: "Restore",
+    saved: "Saved on this device", export: "Export .txt", clear: "Clear", words: "words", chars: "characters",
+    score: "Score", best: "Best", start: "Play", pause: "Pause", resume: "Resume", restart: "Restart", gameover: "Game Over",
+    snakeHint: "Arrows / WASD · Space = pause", newBest: "New best!",
+    settings: "Settings", theme: "GLSL Theme", language: "Language", perf: "Performance", perfMax: "Max quality", perfEco: "Eco",
+    animations: "Animations", animAll: "All", animReduced: "Reduced", sounds: "UI sounds", volume: "Volume",
+    glow: "Glow", speed: "Speed", turbulence: "Turbulence", reset: "Reset", randomize: "Randomize",
+    quality: "Quality level", on: "On", off: "Off", prev: "Previous", next: "Next",
+    profilRole: "AI Engineering · Agentic Dev · Cybersecurity", online: "Available · open to opportunities",
+    viewProjects: "View projects", github: "GitHub", parcours: "Journey", stack: "Stack",
+    p1: "Cybersecurity", p1d: "Linux systems, hardening, analysis & diagnostics.",
+    p2: "Agentic Development", p2d: "Multi-agent systems, autonomous diagnostics, orchestration.",
+    p3: "AI Engineering", p3d: "Local AI, RAG pipelines, hardware optimization (AMD BC-250).",
+    bio: "Engineer focused on local AI and autonomous systems. I build RAG pipelines, multi-agent clusters and optimize hardware to run AI locally — from silicon to model.",
+    documents: "Documents", pictures: "Pictures", readme: "readme.md", githubProjects: "GitHub Projects", searchFiles: "Search…",
+    stars: "stars", forks: "forks", updated: "Updated", viewRepo: "View repository", back: "Back", language2: "Language",
+    noResults: "No results", help: "help", dir: "folder", file: "file",
+    confirmClear: "Clear all notes?", confirmClearMsg: "This erases the content saved on this device.", cancel: "Cancel", confirm: "Confirm", undo: "Undo",
+    cleared: "Notes cleared", restored: "Notes restored", exported: "File exported", closed: "Window closed",
+    trash: "Trash", trashEmpty: "Empty desktop", trashMsg: "Close all open windows?", allClosed: "Desktop cleared",
+    cmdHelp: "Available commands", unknown: "command not found", welcome: "Welcome to chelmooz.os",
+    typeHelp: "Type 'help' for the command list.", neofetch: "System profile",
+    playlist: "Playlist", nowPlaying: "Now playing", paused: "Paused",
+    linksTitle: "Links & repositories", contact: "Contact", profile: "GitHub profile",
+    spotlightPlaceholder: "Search apps, projects, commands…", spotApps: "Applications", spotProjects: "Projects", spotCommands: "Commands",
+    langName: "English", settingsDesc: "Customize the desktop, background and sound.",
+    themeNames: { nebula: "Nebula", ember: "Ember", abyss: "Abyss", acid: "Acid", mono: "Mono" },
+  },
+};
+
+function resolve(dict, key) {
+  let v = dict;
+  for (const part of String(key).split(".")) {
+    if (v == null) return undefined;
+    v = v[part];
+  }
+  return v;
+}
+
+export function createI18n(options = {}) {
+  const dicts = options.dicts ?? DICTS;
+  const fallbackLang = options.fallbackLang ?? "fr";
+  let lang = options.initial && dicts[options.initial] ? options.initial : fallbackLang;
+
+  function t(key, langOverride) {
+    const useLang = langOverride && dicts[langOverride] ? langOverride : lang;
+    let value = resolve(dicts[useLang], key);
+    if (value == null) value = resolve(dicts[fallbackLang], key);
+    return value == null ? key : value;
+  }
+
+  return {
+    t,
+    get lang() {
+      return lang;
+    },
+    setLang(next) {
+      if (dicts[next]) lang = next;
+      return lang;
+    },
+    hasLang(l) {
+      return !!dicts[l];
+    },
+    dicts,
+  };
+}

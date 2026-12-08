@@ -1,0 +1,56 @@
+# MEMORY.md — Mémoire Globale du Projet
+
+## État Actuel
+- **Dernier bloc validé :** Blocs 0 → 11 (portfolio complet)
+- **Prochain bloc :** — (maintenance / itérations visuelles)
+- **Architecture active :** modules ES (`js/core`, `js/ui`, `js/apps`) + composition root `js/main.js`.
+- **Vérification :** `npm test` → TDD **29/29**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
+- **Déploiement :** GitHub Pages → https://chelmooz.github.io/ (dépôt public `chelmooz/chelmooz.github.io`, `main`, racine).
+
+## Journal Incrémental des Blocs
+
+- **Bloc 0 — Initialisation Mémoire & Harnais**
+  - *Fichiers :* `AGENT.md`, `MEMORY.md`, `TODO_PROGRESS.md`, `index.html`, `css/reset.css`, `js/main.js`, `tests/{test-runner.html,tdd-suite.js,monkey.js,run-headless.mjs}`, `package.json`.
+  - *Contrats exposés :* `test(bloc, nom, fn)` / `expect()` ; `runTddSuite({target,maxBlock})` ; `runMonkeySuite({target,seed,iterations,delayMs,viewports,appUrl,silent})` → `{passed,seed,results,errors,summary}` ; statuts `PASS`/`FAIL`/`SKIP`.
+  - *Décisions :* app testée en iframe ; Monkey à seed reproductible ; cible absente = `SKIP` ; XSS vérifiée dans le DOM de sortie.
+
+- **Bloc 1 — Core**
+  - *Fichiers :* `js/core/{eventBus,storage,stateStore,i18n,repoData,githubLoader,vfs}.js`.
+  - *Contrats :* `createEventBus()` (on/off/emit/clear, listeners isolés) ; `createStorage()` (`get/set/del/remove`, fallback localStorage) ; `createI18n()` (`t("apps.profil")`, FR/EN) ; `createGithubLoader()` (`load/refresh`, `repos` muté en place, fallback 7 dépôts vérifiés) ; `createVFS()` (`normalize/norm/resolve/list/read/exists/buildFromRepos`).
+  - *Décisions :* `normalize("~/../../../../etc/passwd") → "~/etc/passwd"` ; `read()`/`resolve()` renvoient `null` (jamais de throw) ; `list()` inconnu → `[]` ; 7e dépôt = `maieutik`.
+
+- **Bloc 2 — Fond WebGL GLSL**
+  - *Fichiers :* `js/core/glslEngine.js`.
+  - *Contrats :* `createGlsl({canvas,themes,getTheme,getSettings,getEnergy,bus})` → `init/resize/applyCssTheme/mode/stop` ; uniforms `uTime,uRes,uBass,uGlow,uSpeed,uTurb,uA,uB,uC` ; 5 thèmes (`nebula,ember,abyss,acid,mono`).
+  - *Décisions :* fallback CSS `glsl-fallback` propre si WebGL absent ; énergie audio lue via `Audio.energy()` avec animation autonome par défaut ; émission `glsl:frame` alimente égaliseurs.
+
+- **Bloc 3 — Shell / Window Manager**
+  - *Fichiers :* `js/ui/{shell,windowManager,dom,icons,toast,dialog}.js`.
+  - *Contrats :* `createWindowManager()` → `open/close/closeAll/minimize/toggleMax/focus/rerender/isOpen/anyOpen/getActive/wins` ; `data-window="<app>"` unique par app ; hooks `data-dock-app`, `data-topbar-action`, `data-desktop-icon`.
+  - *Décisions :* fenêtres **minimisées = opacité 0 + pointer-events none** (et non `display:none`) pour garder le focus programmatique (stabilité du test focus Snake/Terminal) ; dock magnification via scale au pointermove.
+
+- **Bloc 4 — Widgets**
+  - *Fichiers :* `js/ui/shell.js` (`tickClock`, `refreshNowPlaying`).
+  - *Décisions :* horloge 1 s (locale FR/EN), « En lecture » + mini-player branchés sur `audio:state` et `glsl:frame`.
+
+- **Blocs 5→11 — Applications**
+  - *Fichiers :* `js/apps/{profil,explorer,terminal,music,notes,snake,settings,links,registry}.js` ; styles `css/{reset,layout,apps,responsive}.css` ; `index.html`.
+  - *Contrats :* terminal `data-terminal-input/output` (sortie toujours via `esc`) ; notes `data-notes-textarea/clear` (clear immédiat + toast Annuler) ; snake `getSnakeState()` → `{direction,score,paused}` avec garde focus (fenêtre active + cible dans la fenêtre + pas d'INPUT/TEXTAREA) ; `data-i18n` pour le libellé dynamique.
+  - *Décisions & leçons :*
+    - Snake n'écoute les touches que si sa fenêtre est active **et** que `e.target` est dans sa fenêtre (canvas `tabindex=0` focalisé au démarrage) → isolation clavier prouvée par Monkey.
+    - Notes : effacement immédiat (pas de `confirm()`) + « Annuler » via toast pour satisfaire le scénario Monkey.
+    - Audio : synthèse Web Audio générative (pas de MP3) — écart blueprint assumé, 5 pistes + SFX.
+    - `window.__OS__` unifié : `{version,block,blocks,ready,bus,state,storage,i18n,github,vfs,glsl,audio,wm,apps,snake,getLang,getLangs,setLang,meta}`.
+    - Bug corrigé en cours de route : `DOCK_APPS` manquait dans l'environnement de `createShell` (crash `buildDock` → `__OS__` jamais exposé).
+    - XSS : le critère réel est « 0 `innerHTML` non échappé » (le rendu statique/injecté via `esc()` reste autorisé).
+
+- **Déploiement — GitHub Pages**
+  - *Cible :* dépôt public `chelmooz/chelmooz.github.io`, branche `main`, racine `/ (root)`.
+  - *Fichiers :* `.nojekyll` (racine), mise à jour `AGENT.md` (section Déploiement), `README.md` (URL live).
+  - *Vérification :* `npm test` vert avant publication, puis contrôle HTTP 200 et `window.__OS__.ready` sur l'URL publique.
+
+### Format pour les blocs suivants
+- **Bloc X — [Nom]**
+  - *Fichiers :* `...`
+  - *Contrats exposés :* événements `...`, méthodes `...`
+  - *Décisions & leçons (Monkey/Review) :* `...`

@@ -1,0 +1,15 @@
+{
+  "name": "chelmooz-os-portfolio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Portfolio Web-OS de chelmooz — HTML/CSS/JS vanilla, TDD + Monkey",
+  "scripts": {
+    "serve": "node tests/run-headless.mjs --serve",
+    "test": "node tests/run-headless.mjs",
+    "test:tdd": "node tests/run-headless.mjs --monkey=0"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
