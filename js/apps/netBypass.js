@@ -28,7 +28,7 @@ const LEVELS=[
   {name:"ZONE DMZ / VPN",mission:"Contourner le filtrage, établir le tunnel VPN et exfiltrer les données.",nodes:[
    ["FIELD-KIT","SOURCE",70,250, {ip:"192.168.50.5", vlan:50}],
    ["AP-ROGUE","SWITCH",220,250, {vlan:50}],
-   ["VPN-GW","ROUTER",390,250, {vlan:50, gateway:true, vpn:true}],
+   ["VPN-GW","ROUTER",390,250, {vlan:50, gateway:true, vpn:true, vlans:[50,30]}],
    ["FW-DMZ","FIREWALL",560,140, {vlan:30, acl:["vpn","ssh"]}],
    ["BASTION","SWITCH",720,140, {vlan:30}],
    ["SRV-DATA","TARGET",880,140, {vlan:30, service:"data", ip:"10.10.30.10"}],
@@ -174,7 +174,12 @@ export function createNetBypassApp(env){
       paintHud();
     }
     if(n.type==="ROUTER" && n.vlans){
-      n.vlans.forEach(v=>state.vlanAccess[v]=true);
+      // For VPN-GW, don't grant VLAN 30 access until tunnel is established
+      n.vlans.forEach(v => {
+        if (!(n.vpn && v === 30 && state.vpnPhase !== "established")) {
+          state.vlanAccess[v] = true;
+        }
+      });
       sync();
     }
     
