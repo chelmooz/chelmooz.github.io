@@ -6,7 +6,7 @@
 export const DICTS = {
   fr: {
     search: "Recherche", clock: "Horloge", nowplaying: "En lecture", terminal: "Terminal", files: "Fichiers", projects: "Projets", links: "Liens",
-    apps: { profil: "Profil", explorer: "Documents", terminal: "Terminal", music: "Musique", contact: "Contact", breach: "Breach Protocol", netbypass: "NetBypass", settings: "Réglages", links: "Liens" },
+    apps: { profil: "Profil", explorer: "Documents", terminal: "Terminal", music: "Musique", contact: "Contact", breach: "Breach Protocol", netbypass: "NetBypass", snake: "Snake", settings: "Réglages", links: "Liens" },
     open: "Ouvrir", close: "Fermer", minimize: "Réduire", maximize: "Agrandir", restore: "Restaurer",
     score: "Score", best: "Record", start: "Jouer", pause: "Pause", resume: "Reprendre", restart: "Rejouer", gameover: "Game Over",
     snakeHint: "Flèches / WASD · Espace = pause", newBest: "Nouveau record !",
@@ -72,7 +72,7 @@ export const DICTS = {
     breachDifficulty: "NIVEAU", breachDiffEasy: "FACILE", breachDiffNormal: "NORMAL", breachDiffHard: "DIFFICILE",
     breachTime: "TEMPS", breachScore: "SCORE", breachBuffer: "BUFFER", breachTarget: "CIBLE",
     breachCompleted: "VALIDÉE", breachPending: "EN ATTENTE", breachSuccess: "PIRATAGE RÉUSSI",
-    netbypassProtocol: "NETBYPASS", netbypassHint: "Clic ou flèches pour sélectionner · Espace = pause/reprendre · R = nouvelle partie",
+    netbypassProtocol: "NETBYPASS", netbypassHint: "Clic sur un nœud pour le pivoter · Flèches = naviguer · Entrée = pivoter · Espace = pause · R = rejouer",
     netbypassLevel: "NIVEAU", netbypassDiffEasy: "FACILE", netbypassDiffNormal: "NORMAL", netbypassDiffHard: "DIFFICILE",
     netbypassTime: "TEMPS", netbypassMoves: "COUPS", netbypassTargets: "CIBLES",
     netbypassBest: "MEILLEUR",
@@ -85,7 +85,7 @@ export const DICTS = {
   },
   en: {
     search: "Search", clock: "Clock", nowplaying: "Now playing", terminal: "Terminal", files: "Files", projects: "Projects", links: "Links",
-    apps: { profil: "Profile", explorer: "Documents", terminal: "Terminal", music: "Music", contact: "Contact", breach: "Breach Protocol", netbypass: "NetBypass", settings: "Settings", links: "Links" },
+    apps: { profil: "Profile", explorer: "Documents", terminal: "Terminal", music: "Music", contact: "Contact", breach: "Breach Protocol", netbypass: "NetBypass", snake: "Snake", settings: "Settings", links: "Links" },
     open: "Open", close: "Close", minimize: "Minimize", maximize: "Maximize", restore: "Restore",
     score: "Score", best: "Best", start: "Play", pause: "Pause", resume: "Resume", restart: "Restart", gameover: "Game Over",
     snakeHint: "Arrows / WASD · Space = pause", newBest: "New best!",
@@ -151,7 +151,7 @@ export const DICTS = {
     breachDifficulty: "LEVEL", breachDiffEasy: "EASY", breachDiffNormal: "NORMAL", breachDiffHard: "HARD",
     breachTime: "TIME", breachScore: "SCORE", breachBuffer: "BUFFER", breachTarget: "TARGET",
     breachCompleted: "COMPLETED", breachPending: "PENDING", breachSuccess: "BREACH SUCCESSFUL",
-    netbypassProtocol: "NETBYPASS", netbypassHint: "Click or arrows to select · Space = pause/resume · R = new game",
+    netbypassProtocol: "NETBYPASS", netbypassHint: "Click a node to rotate · Arrows = navigate · Enter = rotate · Space = pause · R = replay",
     netbypassLevel: "LEVEL", netbypassDiffEasy: "EASY", netbypassDiffNormal: "NORMAL", netbypassDiffHard: "HARD",
     netbypassTime: "TIME", netbypassMoves: "MOVES", netbypassTargets: "TARGETS",
     netbypassBest: "BEST",

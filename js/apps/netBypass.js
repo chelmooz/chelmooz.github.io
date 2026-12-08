@@ -59,6 +59,7 @@ export function createNetBypassApp(env) {
       "</div>";
 
     const cv = $("#nb-canvas", body);
+    cv.style.cursor = "default";
     const ctx = cv.getContext("2d");
     const selectEl = $("#nb-level-select", body);
     const movesEl = $("#nb-moves", body);
@@ -169,12 +170,15 @@ export function createNetBypassApp(env) {
         ctx.beginPath(); ctx.moveTo(0, i * cs); ctx.lineTo(cv.width, i * cs); ctx.stroke();
       }
       const edge = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+      let hasHoverable = false;
       game.nodes.forEach((n) => {
         const x = n.col * cs;
         const y = n.row * cs;
         const cx = x + cs / 2;
         const cy = y + cs / 2;
         const hot = n.id === hoverId || n.id === cursorId;
+        const rotatable = n.type !== NODE_TYPES.SOURCE && n.type !== NODE_TYPES.TARGET;
+        if (rotatable && (n.id === hoverId)) hasHoverable = true;
         ctx.fillStyle = hot ? "#00331a" : n.powered ? "#001a08" : "#070b14";
         ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2);
         ctx.lineCap = "round";
@@ -206,6 +210,7 @@ export function createNetBypassApp(env) {
           ctx.fillText(rem + "s", x + cs - 5, y + cs - 8);
         }
       });
+      cv.style.cursor = hasHoverable ? "pointer" : "default";
     }
 
     function stopLoop() {

@@ -217,7 +217,7 @@ export function createShell(env) {
       REPOS.forEach((r) => {
         if (!q || (r.name + " " + r.desc).toLowerCase().includes(q)) out.push({ kind: t("spotProjects"), icon: "code", color: "linear-gradient(135deg," + repoColor(r) + ",#5b4bd6)", title: r.name, sub: r.lang + " · ★ " + r.stars, run: () => WM.open("explorer") });
       });
-      [["neofetch", "terminal"], ["matrix", "terminal"], ["projects", "explorer"], ["music play", "music"], ["breach", "breach"]].forEach((c) => {
+      [["neofetch", "terminal"], ["matrix", "terminal"], ["projects", "explorer"], ["music play", "music"], ["breach", "breach"], ["snake", "snake"], ["netbypass", "netbypass"]].forEach((c) => {
         if (!q || c[0].includes(q)) out.push({ kind: t("spotCommands"), icon: "terminal", color: "linear-gradient(135deg,#a3e635,#34d399)", title: c[0], sub: "kash", run: () => WM.open(c[1]) });
       });
       return out.slice(0, 12);

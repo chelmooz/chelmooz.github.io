@@ -409,12 +409,12 @@ export function createBreachApp(env) {
 
     function checkSequences() {
       for (let i = 0; i < targets.length; i++) {
-        if (!targets[i].completed && isSequenceInBuffer(buffer, targets[i])) {
+        if (!targets[i].completed && isSequenceInBuffer(buffer, targets[i].sequence)) {
           targets[i].completed = true;
           completedTargets.push(i);
           breachState.completedTargets = [...completedTargets];
           breachState.targets[i].completed = true;
-          breachState.score += 100 * (targets[i].length + 1) * (difficulty === "HARD" ? 3 : difficulty === "NORMAL" ? 2 : 1);
+          breachState.score += 100 * (targets[i].sequence.length + 1) * (difficulty === "HARD" ? 3 : difficulty === "NORMAL" ? 2 : 1);
           Audio.sfx("eat");
         }
       }
