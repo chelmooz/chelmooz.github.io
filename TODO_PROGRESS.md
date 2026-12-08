@@ -27,4 +27,4 @@
 - [x] **Bloc 11** : `Réglages` (thèmes, langue, perf, animations, sons UI) + `Liens` + Audit final complet
   - Preuve : `js/apps/{settings,links}.js`, `window.__OS__` unifié, `npm test` → TDD 29/29, Monkey 6/6, 0 erreur runtime (seeds 7, 132141718, 1907854751)
 - [x] **Déploiement** : GitHub Pages (dépôt public `chelmooz/chelmooz.github.io`, branche `main`, `/ (root)`, `.nojekyll`)
-  - Preuve : URL https://chelmooz.github.io/ — HTTP 200, `window.__OS__.ready === true`, 12 blocs, 8 apps au dock
+  - Preuve : https://chelmooz.github.io/ — HTTP 200, `window.__OS__.ready === true`, version 1.0.0, 12 blocs, 8 apps au dock, GitHub API `api`, WebGL `webgl`, 0 erreur console

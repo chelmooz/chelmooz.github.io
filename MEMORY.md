@@ -47,7 +47,7 @@
 - **Déploiement — GitHub Pages**
   - *Cible :* dépôt public `chelmooz/chelmooz.github.io`, branche `main`, racine `/ (root)`.
   - *Fichiers :* `.nojekyll` (racine), mise à jour `AGENT.md` (section Déploiement), `README.md` (URL live).
-  - *Vérification :* `npm test` vert avant publication, puis contrôle HTTP 200 et `window.__OS__.ready` sur l'URL publique.
+  - *Vérification :* `npm test` vert avant publication ; après déploiement : HTTP 200, `window.__OS__.ready === true`, version 1.0.0, 12 blocs, 8 apps au dock, 6 icônes bureau, GitHub API `api`, WebGL `webgl`, 0 erreur console.
 
 ### Format pour les blocs suivants
 - **Bloc X — [Nom]**
