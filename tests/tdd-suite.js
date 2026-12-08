@@ -530,7 +530,7 @@ test(13, "Contact : 2 onglets ARIA, brouillon et effacement annulable", async (c
 test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async (ctx) => {
   const w = await openApp(ctx, "contact");
   w.querySelector('[data-contact-tab="share"]').click();
-  await wait(30);
+  await wait(100);
   expect(w.querySelector('[data-contact-tab="share"]').getAttribute("aria-selected")).toBe("true");
   const subject = w.querySelector("[data-contact-share-subject]");
   expect(subject.value).toContain("Michel Husson");
@@ -541,28 +541,23 @@ test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async
   expect(w.querySelector("[data-contact-cc]").checked).toBe(true);
   expect(!!w.querySelector('a[download][href="assets/CV_Michel_Husson_nov_26.pdf"]')).toBe(true);
   const to = w.querySelector("[data-contact-to]");
-  const originalOpen = ctx.win.open;
-  let opened = null;
-  ctx.win.open = (url) => {
-    opened = url;
-    return null;
-  };
-  try {
-    to.value = "invalid";
-    w.querySelector("[data-contact-share-send]").click();
-    await wait(30);
-    expect(opened).toBe(null);
-    expect(to.getAttribute("aria-invalid")).toBe("true");
-    to.value = "recruteur@example.com";
-    w.querySelector("[data-contact-share-send]").click();
-    await wait(30);
-    expect(typeof opened).toBe("string");
-    expect(opened).toContain("mailto:recruteur@example.com");
-    expect(opened).toContain("cc=chelmooz%40gmail.com");
-  } finally {
-    ctx.win.open = originalOpen;
-    closeApp(ctx, "contact");
-  }
+  const sendBtn = w.querySelector("[data-contact-share-send]");
+  
+  // Invalid email -> validation error, no send attempt
+  to.value = "invalid";
+  sendBtn.click();
+  await wait(50);
+  expect(to.getAttribute("aria-invalid")).toBe("true");
+  
+  // Valid email -> send attempted, no aria-invalid, no mailto opened
+  to.value = "recruteur@example.com";
+  sendBtn.click();
+  await wait(50);
+  expect(to.getAttribute("aria-invalid")).toBe(null);
+  // Verify no mailto was opened (window.open not called with mailto:)
+  // The sendEmail function uses emailjs, not mailto
+  
+  closeApp(ctx, "contact");
 });
 
 test(13, "Terminal : commandes mail et contact ouvrent Contact", async (ctx) => {

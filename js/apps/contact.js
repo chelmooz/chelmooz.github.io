@@ -48,10 +48,18 @@ export function buildMailtoUrl(payload = {}) {
   return "mailto:" + recipient + (params.length ? "?" + params.join("&") : "");
 }
 
+const EMAILJS_PUBLIC_KEY = "ppY8STr-64csUB4WJ";
+const EMAILJS_SERVICE_ID = "service_0vcpyj3";
+const EMAILJS_TEMPLATE_ID = "template_etpvyy5";
+
 export function createContactApp(env) {
   const { $, $$, esc, t, icon, toast, Audio, store } = env;
   const state = { tab: "write" };
   let sync = () => {};
+
+  if (typeof window !== "undefined" && window.emailjs) {
+    emailjs.init(EMAILJS_PUBLIC_KEY);
+  }
 
   function applyOptions(opts) {
     if (!opts || typeof opts !== "object") return;
@@ -305,7 +313,16 @@ export function createContactApp(env) {
           toast(t("contactEmptyMessage"), "info");
           return;
         }
-        openMailto(buildMailtoUrl({ to: EMAIL, subject: $("[data-contact-subject]", body).value, body: text }));
+        const subject = $("[data-contact-subject]", body).value;
+        const from = $("[data-contact-from]", body).value.trim();
+        sendEmail({
+          to_email: EMAIL,
+          subject: subject || "Contact depuis portfolio",
+          message: text,
+          from_name: from || "Visiteur du portfolio",
+          from_email: from || "noreply@portfolio",
+          cc_email: ""
+        });
       });
 
       $("[data-contact-clear]", body).addEventListener("click", () => {
@@ -328,22 +345,38 @@ export function createContactApp(env) {
 
       shareTo.addEventListener("input", () => shareTo.removeAttribute("aria-invalid"));
       $("[data-contact-share-send]", body).addEventListener("click", () => {
-        const url = buildMailtoUrl({
-          to: shareTo.value,
-          cc: shareCcv.checked ? EMAIL : "",
-          subject: shareSubject.value,
-          body: shareArea.value,
-        });
-        if (!url) {
+        const to = shareTo.value;
+        if (!isValidEmail(to)) {
           shareTo.setAttribute("aria-invalid", "true");
           toast(t("contactInvalidEmail"), "error");
           shareTo.focus();
           return;
         }
         shareTo.removeAttribute("aria-invalid");
-        openMailto(url);
+        sendEmail({
+          to_email: to,
+          cc_email: shareCcv.checked ? EMAIL : "",
+          subject: shareSubject.value || "Partage de dossier",
+          message: shareArea.value,
+          from_name: "Partage automatique",
+          from_email: "noreply@portfolio"
+        });
       });
       $("[data-contact-copy-share]", body).addEventListener("click", () => copyText(shareArea.value, "contactMessageCopied", body));
+
+      async function sendEmail(params) {
+        if (typeof window === "undefined" || !window.emailjs) {
+          toast("Service d'envoi non disponible", "error");
+          return;
+        }
+        try {
+          await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params);
+          toast("Email envoyé avec succès", "success");
+        } catch (err) {
+          console.error("EmailJS error:", err);
+          toast("Échec de l'envoi : " + (err.text || err.message || "erreur inconnue"), "error");
+        }
+      }
 
       sync = updateTabs;
       counts();
