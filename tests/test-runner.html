@@ -48,6 +48,14 @@
       await new Promise((res) => (frame.onload = res));
       await new Promise((r) => setTimeout(r, 150)); // laisse le bootstrap finir
       const target = frame.contentWindow;
+      // Mock emailjs to prevent real network calls during tests
+      target.emailjs = {
+        init: () => {},
+        send: async (serviceId, templateId, params) => {
+          console.log("[TEST] emailjs.send mocked:", { serviceId, templateId, params });
+          return { status: 200, text: "OK" };
+        }
+      };
       // Capture boot state immediately after load (auto-open should have happened)
       const bootState = {
         profil: target.document.querySelector('[data-window="profil"]')?.getBoundingClientRect().toJSON(),

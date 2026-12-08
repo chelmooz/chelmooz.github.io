@@ -70,6 +70,14 @@ export async function runMonkeySuite(options = {}) {
   const opts = { ...DEFAULTS, ...options };
   const win = opts.target ?? window;
   const doc = win.document;
+  // Mock emailjs to prevent real network calls during tests
+  win.emailjs = {
+    init: () => {},
+    send: async (serviceId, templateId, params) => {
+      console.log("[TEST] emailjs.send mocked:", { serviceId, templateId, params });
+      return { status: 200, text: "OK" };
+    }
+  };
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rand = createRng(seed);
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];

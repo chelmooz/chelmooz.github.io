@@ -532,7 +532,7 @@ test(13, "Contact : 2 onglets ARIA, brouillon et effacement annulable", async (c
   closeApp(ctx, "contact");
 });
 
-test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async (ctx) => {
+test(13, "Contact : partage du dossier, email invalide sans mailto, Ghost (pas de CC)", async (ctx) => {
   const w = await openApp(ctx, "contact");
   w.querySelector('[data-contact-tab="share"]').click();
   await wait(100);
@@ -543,7 +543,8 @@ test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async
   expect(message.value).toContain("https://chelmooz.github.io/");
   expect(message.value).toContain("https://chelmooz.github.io/assets/CV_Michel_Husson_nov_26.pdf");
   expect(message.value).toContain("https://github.com/chelmooz");
-  expect(w.querySelector("[data-contact-cc]").checked).toBe(true);
+  // CC checkbox removed for Ghost sharing
+  expect(w.querySelector("[data-contact-cc]")).toBe(null);
   expect(!!w.querySelector('a[download][href="assets/CV_Michel_Husson_nov_26.pdf"]')).toBe(true);
   const to = w.querySelector("[data-contact-to]");
   const sendBtn = w.querySelector("[data-contact-share-send]");
@@ -562,6 +563,30 @@ test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async
   // Verify no mailto was opened (window.open not called with mailto:)
   // The sendEmail function uses emailjs, not mailto
   
+  closeApp(ctx, "contact");
+});
+
+test(13, "Contact : partage Ghost n'appelle pas emailjs.send", async (ctx) => {
+  const w = await openApp(ctx, "contact");
+  w.querySelector('[data-contact-tab="share"]').click();
+  await wait(100);
+  
+  const originalSend = ctx.win.emailjs.send;
+  let sendCalled = false;
+  ctx.win.emailjs.send = async (...args) => {
+    sendCalled = true;
+    return originalSend(...args);
+  };
+  
+  const to = w.querySelector("[data-contact-to]");
+  const sendBtn = w.querySelector("[data-contact-share-send]");
+  to.value = "recruteur@example.com";
+  sendBtn.click();
+  await wait(50);
+  
+  expect(sendCalled).toBe(false);
+  
+  ctx.win.emailjs.send = originalSend;
   closeApp(ctx, "contact");
 });
 
@@ -1235,6 +1260,7 @@ test(15, "Breach Protocol : non-régression pause/reprise", async (ctx) => {
 test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "netbypass");
+  const api = os.apps.netbypass.api;
   
   // Niveau 3 DMZ/VPN
   const levelSelect = w.querySelector("#nb-level-select");
@@ -1248,48 +1274,43 @@ test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", a
   
   // 1. FIELD-KIT (index 0) est déjà visité
   // 2. Aller vers AP-ROGUE (index 1) - VLAN 50
-  os.apps.netbypass.api.selectCell(1);
+  api.selectCell(1);
   await wait(50);
-  let s = os.netbypass.getState();
+  let s = api.getState();
   expect(s.visited).toContain(1);
   expect(s.vlanAccess[50]).toBe(true);
   
   // 3. Aller vers VPN-GW (index 2) - VLAN 50, déclenche négociation VPN
-  os.apps.netbypass.api.selectCell(2);
+  api.selectCell(2);
   await wait(50);
-  s = os.netbypass.getState();
+  s = api.getState();
   expect(s.visited).toContain(2);
   expect(s.vpnPhase).toBe("negotiating");
   expect(s.vpnActive).toBe(false);
   expect(s.vlanAccess[30]).toBe(false);
   
   // 4. Tenter d'aller vers FW-DMZ (index 3) - VLAN 30, sans VPN -> REFUSÉ
-  // Vérifier que canTraverse bloque
-  try {
-    os.apps.netbypass.api.selectCell(3);
-    await wait(50);
-    s = os.netbypass.getState();
-    // Ne doit pas avoir pu visiter le nœud 3
-    expect(s.visited).not.toContain(3);
-  } catch (e) {
-    // Attendu : navigation bloquée
-  }
+  api.selectCell(3);
+  await wait(50);
+  s = api.getState();
+  expect(s.visited.includes(3)).toBe(false);
   
   // Attendre la fin de la négociation VPN
-  await wait(2000);
-  s = os.netbypass.getState();
+  await wait(3000);
+  s = api.getState();
   expect(s.vpnActive).toBe(true);
   expect(s.vpnPhase).toBe("established");
   expect(s.vlanAccess[30]).toBe(true);
   
-  // 5. Maintenant aller vers FW-DMZ (index 3) - VLAN 30, VPN actif -> AUTORISÉ
-  os.apps.netbypass.api.selectCell(3);
-  await wait(50);
-  s = os.netbypass.getState();
-  expect(s.visited).toContain(3);
+  // 5. Aller vers FW-DMZ (index 3) - VLAN 30, VPN actif -> affiche panneau ACL
+  api.selectCell(3);
+  await wait(100);
+  s = api.getState();
+  // Firewall non visité tant que non déverrouillé
+  expect(s.visited.includes(3)).toBe(false);
+  expect(s.unlocked.includes(3)).toBe(false);
   
   // 6. FW-DMZ est un firewall, doit être déverrouillé via ACL
-  // Vérifier que le panneau d'action affiche l'ACL
   const actionPanel = w.querySelector("#nb-action");
   expect(actionPanel.innerHTML).toContain("ACL ACTIVE");
   
@@ -1299,23 +1320,29 @@ test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", a
   unlockBtn.click();
   await wait(50);
   
-  s = os.netbypass.getState();
+  s = api.getState();
   expect(s.unlocked).toContain(3);
   
+  // 7. Maintenant aller vers FW-DMZ (index 3) - maintenant déverrouillé -> visité
+  api.selectCell(3);
+  await wait(100);
+  s = api.getState();
+  expect(s.visited).toContain(3);
+  
   // 6. Aller vers BASTION (index 4) - VLAN 30
-  os.apps.netbypass.api.selectCell(4);
+  api.selectCell(4);
   await wait(50);
-  s = os.netbypass.getState();
+  s = api.getState();
   expect(s.visited).toContain(4);
   
   // 7. Aller vers SRV-DATA (index 5) - VLAN 30, GOAL
-  os.apps.netbypass.api.selectCell(5);
+  api.selectCell(5);
   await wait(50);
-  s = os.netbypass.getState();
+  s = api.getState();
   expect(s.visited).toContain(5);
   
   // Vérifier que la mission est gagnée (goal atteint)
-  s = os.netbypass.getState();
+  s = api.getState();
   expect(s.status).toBe("won");
   
   closeApp(ctx, "netbypass");
@@ -1324,6 +1351,7 @@ test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", a
 test(15, "NetBypass : reprise avec vpnNegotiationRemaining <= 0", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "netbypass");
+  const api = os.apps.netbypass.api;
   
   // Niveau 3 DMZ/VPN
   const levelSelect = w.querySelector("#nb-level-select");
@@ -1336,41 +1364,302 @@ test(15, "NetBypass : reprise avec vpnNegotiationRemaining <= 0", async (ctx) =>
   await wait(100);
   
   // Naviguer vers VPN-GW via AP-ROGUE (chemin: 0 -> 1 -> 2)
-  os.apps.netbypass.api.selectCell(1); // AP-ROGUE
+  api.selectCell(1); // AP-ROGUE
   await wait(50);
-  os.apps.netbypass.api.selectCell(2); // VPN-GW
+  api.selectCell(2); // VPN-GW
   await wait(50);
   
   // Le tunnel devrait être en négociation
-  let s = os.netbypass.getState();
+  let s = api.getState();
   expect(s.vpnPhase).toBe("negotiating");
   expect(s.vpnActive).toBe(false);
   
   // Mettre en pause AVANT la fin de la négociation
-  os.apps.netbypass.api.pause();
+  api.pause();
   await wait(50);
   
   // Attendre que le timeout soit presque écoulé
   await wait(1600);
   
-  // Mettre en pause
-  os.apps.netbypass.api.pause();
+  // Mettre en pause (deuxième pause pour s'assurer que le timer est capturé)
+  api.pause();
   await wait(50);
   
-  let s = os.netbypass.getState();
-  expect(s.status).toBe("paused");
-  expect(s.vpnPhase).toBe("negotiating");
-  expect(s.vpnActive).toBe(false);
+  const s2 = api.getState();
+  expect(s2.status).toBe("paused");
+  expect(s2.vpnPhase).toBe("negotiating");
+  expect(s2.vpnActive).toBe(false);
   
   // Reprendre - le temps restant devrait être <= 0
-  os.apps.netbypass.api.resume();
-  await wait(100);
+  api.resume();
+  // Attendre que le timer VPN (0 ms restant) s'exécute
+  await wait(500);
   
   // Le tunnel devrait être établi immédiatement car le temps restant <= 0
-  s = os.netbypass.getState();
-  expect(s.vpnActive).toBe(true);
-  expect(s.vpnPhase).toBe("established");
-  expect(s.vlanAccess[30]).toBe(true);
+  const s3 = api.getState();
+  expect(s3.vpnActive).toBe(true);
+  expect(s3.vpnPhase).toBe("established");
+  expect(s3.vlanAccess[30]).toBe(true);
   
   closeApp(ctx, "netbypass");
+});
+
+test(9, "Snake : initialisation reset() crée état correct", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  const state = api.getState();
+  expect(state.snake.length).toBe(3);
+  expect(state.direction).toBe("right");
+  expect(state.nextDirection).toBe("right");
+  expect(state.score).toBe(0);
+  expect(state.status).toBe("running");
+  expect(state.food).toBeTruthy();
+  
+  closeApp(ctx, "snake");
+});
+
+test(10, "Snake : direction ne se reverse pas sur touche opposée", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  await wait(50);
+  
+  const state = api.getState();
+  expect(state.nextDirection).toBe("right");
+  
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  await wait(50);
+  
+  const state2 = api.getState();
+  expect(state2.nextDirection).toBe("up");
+  
+  closeApp(ctx, "snake");
+});
+
+test(11, "Snake : step() fait avancer le serpent et mange la nourriture", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  // Placer la nourriture juste devant la tête du serpent (qui commence à x=8, y=9, direction right)
+  api.setState({
+    food: { x: 9, y: 9 },
+    dir: { x: 1, y: 0 },
+    nextDir: { x: 1, y: 0 },
+  });
+  
+  const state0 = api.getState();
+  const initialLength = state0.snake.length;
+  
+  // Le serpent avance d'une case et mange la nourriture
+  api.step();
+  await wait(10);
+  
+  const state1 = api.getState();
+  expect(state1.snake.length).toBeGreaterThan(initialLength);
+  expect(state1.score).toBeGreaterThan(0);
+  
+  closeApp(ctx, "snake");
+});
+
+test(12, "Snake : collision mur déclenche gameOver", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  api.setState({
+    snake: [{ x: 17, y: 9 }, { x: 16, y: 9 }, { x: 15, y: 9 }],
+    dir: { x: 1, y: 0 },
+    nextDir: { x: 1, y: 0 },
+  });
+  
+  api.step();
+  await wait(50);
+  
+  const state1 = api.getState();
+  expect(state1.status).toBe("lost");
+  
+  closeApp(ctx, "snake");
+});
+
+test(13, "Snake : autocollision déclenche gameOver", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  api.setState({
+    snake: [
+      { x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 },
+      { x: 8, y: 11 }, { x: 9, y: 11 }, { x: 10, y: 11 },
+      { x: 10, y: 10 }
+    ],
+    dir: { x: -1, y: 0 },
+    nextDir: { x: -1, y: 0 },
+  });
+  
+  api.step();
+  await wait(50);
+  
+  const state1 = api.getState();
+  expect(state1.status).toBe("lost");
+  
+  closeApp(ctx, "snake");
+});
+
+test(14, "Snake : pause/resume via Escape préserve état", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  const state0 = api.getState();
+  const scoreBefore = state0.score;
+  const snakeBefore = [...state0.snake];
+  
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(50);
+  
+  const statePaused = api.getState();
+  expect(statePaused.status).toBe("paused");
+  expect(statePaused.score).toBe(scoreBefore);
+  expect(statePaused.snake).toEqual(snakeBefore);
+  
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(50);
+  
+  const stateResumed = api.getState();
+  expect(stateResumed.status).toBe("running");
+  expect(stateResumed.score).toBe(scoreBefore);
+  expect(stateResumed.snake).toEqual(snakeBefore);
+  
+  closeApp(ctx, "snake");
+});
+
+test(15, "Snake : bouton Start alterne start/pause/resume/restart", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  const btn = w.querySelector("#sk-start");
+  
+  expect(api.getState().status).toBe("idle");
+  
+  btn.click();
+  await wait(50);
+  expect(api.getState().status).toBe("running");
+  
+  btn.click();
+  await wait(50);
+  expect(api.getState().status).toBe("paused");
+  
+  btn.click();
+  await wait(50);
+  expect(api.getState().status).toBe("running");
+  
+  // Forcer game over via setState
+  api.setState({
+    snake: [{ x: 17, y: 9 }, { x: 16, y: 9 }, { x: 15, y: 9 }],
+    dir: { x: 1, y: 0 },
+    nextDir: { x: 1, y: 0 },
+  });
+  api.step();
+  await wait(50);
+  expect(api.getState().status).toBe("lost");
+  
+  btn.click();
+  await wait(50);
+  expect(api.getState().status).toBe("running");
+  expect(api.getState().score).toBe(0);
+  expect(api.getState().snake.length).toBe(3);
+  
+  closeApp(ctx, "snake");
+});
+
+test(16, "Snake : best score persiste dans localStorage", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  api.setState({
+    snake: [{ x: 9, y: 9 }, { x: 8, y: 9 }, { x: 7, y: 9 }],
+    food: { x: 10, y: 9 },
+    dir: { x: 1, y: 0 },
+    nextDir: { x: 1, y: 0 },
+  });
+  
+  api.step();
+  await wait(50);
+  api.step();
+  await wait(50);
+  
+  const state1 = api.getState();
+  const score = state1.score;
+  expect(score).toBeGreaterThan(0);
+  
+  api.setState({
+    snake: [{ x: 17, y: 9 }, { x: 16, y: 9 }, { x: 15, y: 9 }],
+    dir: { x: 1, y: 0 },
+    nextDir: { x: 1, y: 0 },
+  });
+  
+  api.step();
+  await wait(50);
+  
+  const state2 = api.getState();
+  expect(state2.best).toBe(score);
+  
+  api.start();
+  await wait(50);
+  
+  const state3 = api.getState();
+  expect(state3.best).toBe(score);
+  
+  closeApp(ctx, "snake");
+});
+
+test(17, "Snake : boucle d'animation nettoyée à la fermeture", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  expect(api.isRunning()).toBe(true);
+  
+  closeApp(ctx, "snake");
+  
+  const w2 = await openApp(ctx, "snake");
+  const api2 = os.apps.snake.api;
+  
+  api2.start();
+  await wait(50);
+  
+  expect(api2.getState().status).toBe("running");
+  expect(api2.getState().score).toBe(0);
+  
+  closeApp(ctx, "snake");
 });

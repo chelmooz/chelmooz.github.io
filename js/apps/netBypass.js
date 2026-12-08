@@ -71,7 +71,9 @@ export function createNetBypassApp(env){
         stop(); 
         // Resume VPN negotiation timer if it was paused during negotiation
         if (state.vpnPhase === "negotiating") {
-          if (vpnNegotiationRemaining > 0) {
+          // Recalculate actual remaining time based on elapsed since negotiation started
+          const actualRemaining = 1500 - (Date.now() - vpnNegotiationStartTime);
+          if (actualRemaining > 0) {
             vpnNegotiationStartTime = Date.now();
             vpnNegotiationTimeout = setTimeout(() => {
               if (status === "running" && state.vpnPhase === "negotiating") {
@@ -82,7 +84,7 @@ export function createNetBypassApp(env){
                 paintHud();
                 Audio?.sfx?.("success");
               }
-            }, vpnNegotiationRemaining);
+            }, actualRemaining);
           } else {
             // If remaining time <= 0, establish tunnel immediately
             state.vpnActive = true;
@@ -98,6 +100,20 @@ export function createNetBypassApp(env){
         draw(); 
       } 
     },
+    getState: () => ({
+      visited: [...visited],
+      unlocked: [...unlocked],
+      status,
+      level: level + 1,
+      moves,
+      ttlRemaining: seconds,
+      score,
+      completedLevels: [...state.completedLevels],
+      dhcpLease: state.dhcpLease ? {...state.dhcpLease} : null,
+      vpnActive: state.vpnActive,
+      vpnPhase: state.vpnPhase,
+      vlanAccess: {...state.vlanAccess}
+    }),
   };
   
   function sync(){Object.assign(state,{status,level:level+1,moves,ttlRemaining:seconds,score,completedLevels:[...state.completedLevels], dhcpLease:state.dhcpLease?{...state.dhcpLease}:null, vpnActive:state.vpnActive, vpnPhase:state.vpnPhase, vlanAccess:{...state.vlanAccess}});}

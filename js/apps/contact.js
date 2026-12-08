@@ -196,11 +196,6 @@ export function createContactApp(env) {
         '</span><input type="email" data-contact-to placeholder="' +
         esc(t("contactCorrespondentPlaceholder")) +
         '" autocomplete="email"></label>' +
-        '<label class="contact-check"><input type="checkbox" data-contact-cc checked> <span>' +
-        esc(t("contactCc")) +
-        " · " +
-        esc(EMAIL) +
-        "</span></label>" +
         '<label class="contact-field"><span>' +
         esc(t("contactSubject")) +
         '</span><input type="text" data-contact-share-subject></label>' +
@@ -224,7 +219,6 @@ export function createContactApp(env) {
       const area = $("[data-contact-message]", body);
       const status = $("[data-contact-status]", body);
       const shareTo = $("[data-contact-to]", body);
-      const shareCcv = $("[data-contact-cc]", body);
       const shareSubject = $("[data-contact-share-subject]", body);
       const shareArea = $("[data-contact-share-message]", body);
       const savedDraft = store.get(DRAFT_KEY, "");
@@ -232,6 +226,9 @@ export function createContactApp(env) {
       shareSubject.value = t("contactShareSubject");
       shareArea.value = shareMessage();
       let saveTimer = null;
+      let isSending = false;
+      const SEND_COOLDOWN_MS = 2000;
+      let lastSendTime = 0;
 
       function counts() {
         const count = $("[data-contact-count]", body);
@@ -308,13 +305,28 @@ export function createContactApp(env) {
       });
 
       $("[data-contact-send]", body).addEventListener("click", () => {
+        if (isSending) return;
+        const now = Date.now();
+        if (now - lastSendTime < SEND_COOLDOWN_MS) return;
         const text = writeMessage(body);
         if (!text) {
           toast(t("contactEmptyMessage"), "info");
           return;
         }
         const subject = $("[data-contact-subject]", body).value;
+        if (subject.length > 200) {
+          toast("Objet trop long (max 200 caractères)", "error");
+          return;
+        }
+        if (text.length > 10000) {
+          toast("Message trop long (max 10000 caractères)", "error");
+          return;
+        }
         const from = $("[data-contact-from]", body).value.trim();
+        const btn = $("[data-contact-send]", body);
+        if (btn) btn.disabled = true;
+        isSending = true;
+        lastSendTime = now;
         sendEmail({
           to_email: EMAIL,
           subject: subject || "Contact depuis portfolio",
@@ -322,6 +334,9 @@ export function createContactApp(env) {
           from_name: from || "Visiteur du portfolio",
           from_email: from || "noreply@portfolio",
           cc_email: ""
+        }).finally(() => {
+          isSending = false;
+          if (btn) btn.disabled = false;
         });
       });
 
@@ -352,29 +367,38 @@ export function createContactApp(env) {
           shareTo.focus();
           return;
         }
+        const subject = shareSubject.value || "Partage de dossier";
+        if (subject.length > 200) {
+          toast("Objet trop long (max 200 caractères)", "error");
+          return;
+        }
+        const message = shareArea.value;
+        if (message.length > 10000) {
+          toast("Message trop long (max 10000 caractères)", "error");
+          return;
+        }
         shareTo.removeAttribute("aria-invalid");
-        sendEmail({
-          to_email: to,
-          cc_email: shareCcv.checked ? EMAIL : "",
-          subject: shareSubject.value || "Partage de dossier",
-          message: shareArea.value,
-          from_name: "Partage automatique",
-          from_email: "noreply@portfolio"
-        });
+        const mailtoUrl = buildMailtoUrl({ to, subject, body: message });
+        if (mailtoUrl) {
+          openMailto(mailtoUrl);
+          toast(t("contactShareOpened"), "success");
+        } else {
+          toast(t("contactInvalidEmail"), "error");
+        }
       });
       $("[data-contact-copy-share]", body).addEventListener("click", () => copyText(shareArea.value, "contactMessageCopied", body));
 
       async function sendEmail(params) {
         if (typeof window === "undefined" || !window.emailjs) {
-          toast("Service d'envoi non disponible", "error");
+          toast(t("contactSendUnavailable"), "error");
           return;
         }
         try {
           await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params);
-          toast("Email envoyé avec succès", "success");
+          toast(t("contactSendSuccess"), "success");
         } catch (err) {
           console.error("EmailJS error:", err);
-          toast("Échec de l'envoi : " + (err.text || err.message || "erreur inconnue"), "error");
+          toast(t("contactSendError") + " " + (err.text || err.message || t("contactSendUnknownError")), "error");
         }
       }
 
