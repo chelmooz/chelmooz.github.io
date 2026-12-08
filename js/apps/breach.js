@@ -5,7 +5,7 @@
  */
 export const breachState = {
   status: "idle", // idle, running, paused, won, lost
-  difficulty: null,
+  difficulty: "NORMAL",
   score: 0,
   timeRemaining: 0,
   buffer: [],
@@ -16,7 +16,13 @@ export const breachState = {
 };
 
 export function getBreachState() {
-  return { ...breachState };
+  return { 
+    ...breachState,
+    targets: breachState.targets || [],
+    completedTargets: breachState.completedTargets || [],
+    buffer: breachState.buffer || [],
+    completedTargets: breachState.completedTargets || [],
+  };
 }
 
 const CODES = ["BD", "1C", "55", "E9"];
@@ -62,14 +68,15 @@ function isSequenceInBuffer(buffer, sequence) {
   return false;
 }
 
-function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
+  function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
   const size = difficultyConfig.matrixSize;
   const visited = Array(size).fill(null).map(() => Array(size).fill(false));
   const path = [];
+  const targetCount = targets.length;
 
   function dfs(row, col, depth, lastDir, buffer, completed) {
     if (depth > bufferSize) return null;
-    if (completed.length === 3) return { path: [...path], completed: [...completed] };
+    if (completed.length === targetCount) return { path: [...path], completed: [...completed] };
 
     if (lastDir === "row") {
       for (let c = 0; c < difficultyConfig.matrixSize; c++) {
@@ -78,7 +85,7 @@ function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
           path.push({ row, col: c, code: matrix[row][c] });
           const newBuffer = [...buffer, matrix[row][c]];
           let newCompleted = [...completed];
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < targetCount; i++) {
             if (!newCompleted.includes(i) && isSequenceInBuffer(newBuffer, targets[i])) {
               newCompleted.push(i);
             }
@@ -96,7 +103,7 @@ function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
           path.push({ row: r, col, code: matrix[r][col] });
           const newBuffer = [...buffer, matrix[r][col]];
           let newCompleted = [...completed];
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < targetCount; i++) {
             if (!newCompleted.includes(i) && isSequenceInBuffer(newBuffer, targets[i])) {
               newCompleted.push(i);
             }
@@ -117,7 +124,7 @@ function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
       path.push({ row: startRow, col: startCol, code: matrix[startRow][startCol] });
       const buffer = [matrix[startRow][startCol]];
       let completed = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < targetCount; i++) {
         if (isSequenceInBuffer(buffer, targets[i])) completed.push(i);
       }
       const result = dfs(startRow, startCol, 1, "col", buffer, completed);
@@ -183,14 +190,14 @@ export function createBreachApp(env) {
 
   const breachApi = {
     getState: () => ({
-      status: breachState.status,
-      difficulty: breachState.difficulty,
-      score: breachState.score,
-      timeRemaining: breachState.timeRemaining,
-      buffer: [...breachState.buffer],
-      targets: [...breachState.targets],
-      completedTargets: [...breachState.completedTargets],
-      selectedCell: breachState.selectedCell,
+      status: breachState.status ?? "idle",
+      difficulty: breachState.difficulty ?? "NORMAL",
+      score: breachState.score ?? 0,
+      timeRemaining: breachState.timeRemaining ?? 0,
+      buffer: [...(breachState.buffer ?? [])],
+      targets: [...(breachState.targets ?? [])],
+      completedTargets: [...(breachState.completedTargets ?? [])],
+      selectedCell: breachState.selectedCell ?? null,
     }),
     newGame: () => startNewGame(),
     selectCell: (row, col) => handleCellClick(row, col),
@@ -244,7 +251,7 @@ export function createBreachApp(env) {
       targets = gen.targets.map((t, i) => ({ sequence: t, completed: false, index: i }));
       solution = gen.solution;
       breachState.difficulty = difficulty;
-      breachState.targets = targets;
+      breachState.targets = [...targets];
       breachState.buffer = [];
       breachState.completedTargets = [];
       breachState.score = 0;
@@ -287,10 +294,10 @@ export function createBreachApp(env) {
           </div>
         </div>
         <div class="breach-targets" id="bp-targets">
-          ${breachState.targets.map((target, i) => `
-            <div class="breach-target ${breachState.targets[i].completed ? "completed" : ""}" data-target="${i}">
-              <span class="seq">${target.sequence.join(" ")}</span>
-              <span class="status">${esc(breachState.targets[i].completed ? t("breachCompleted") : t("breachPending"))}</span>
+          ${(breachState.targets || []).map((target, i) => `
+            <div class="breach-target ${breachState.targets[i]?.completed ? "completed" : ""}" data-target="${i}">
+              <span class="seq">${target.sequence?.join(" ") || ""}</span>
+              <span class="status">${esc(breachState.targets[i]?.completed ? t("breachCompleted") : t("breachPending"))}</span>
             </div>
           `).join("")}
         </div>

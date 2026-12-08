@@ -14,6 +14,9 @@ export function createExplorerApp(env) {
   let fiche = null;
   let bodyRef = null;
 
+  function num(v) { return Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0; }
+  function safeUrl(u) { return (typeof u === "string" && /^https:\/\/github\.com\//.test(u)) ? u : "https://github.com/chelmooz"; }
+
   function findRepo(name) {
     return REPOS.find((r) => r.name === name) || FALLBACK_REPOS.find((r) => r.name === name);
   }
@@ -73,10 +76,10 @@ export function createExplorerApp(env) {
     content.innerHTML =
       '<div class="fiche"><button class="btn ghost" id="fiche-back" style="margin-bottom:14px">' + icon("prev") + esc(t("back")) + "</button>" +
       '<div class="fiche-head">' + cover(r) + "<div><h2>" + esc(r.name) + '</h2><span class="sub">' + esc(r.lang) + "</span></div></div>" +
-      '<div class="meta"><span class="chip" style="color:' + repoColor(r) + '"><i style="width:8px;height:8px;border-radius:50%;background:' + repoColor(r) + ';display:inline-block"></i>' + esc(r.lang) + '</span><span class="chip" style="color:var(--amber)">★ ' + r.stars + " " + esc(t("stars")) + '</span><span class="chip">⑂ ' + r.forks + " " + esc(t("forks")) + '</span><span class="chip">' + esc(t("updated")) + " " + esc(r.updated) + "</span></div>" +
+      '<div class="meta"><span class="chip" style="color:' + repoColor(r) + '"><i style="width:8px;height:8px;border-radius:50%;background:' + repoColor(r) + ';display:inline-block"></i>' + esc(r.lang) + '</span><span class="chip" style="color:var(--amber)">★ ' + num(r.stars) + " " + esc(t("stars")) + '</span><span class="chip">⑂ ' + num(r.forks) + " " + esc(t("forks")) + '</span><span class="chip">' + esc(t("updated")) + " " + esc(r.updated) + "</span></div>" +
       '<p class="desc">' + esc(r.desc) + "</p>" +
       '<div class="stack" style="margin-top:14px">' + r.topics.map((tp) => '<span class="chip">' + esc(tp) + "</span>").join("") + "</div>" +
-      '<div style="margin-top:18px"><a class="btn primary" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + icon("external") + esc(t("viewRepo")) + "</a></div></div>";
+      '<div style="margin-top:18px"><a class="btn primary" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon("external") + esc(t("viewRepo")) + "</a></div></div>";
     $("#fiche-back", body).addEventListener("click", () => { fiche = null; render(); });
   }
 
@@ -112,7 +115,7 @@ export function createExplorerApp(env) {
         list
           .map(
             (r) =>
-              '<div class="filecard" data-r="' + esc(r.name) + '"><div class="fc-top">' + cover(r) + "<div><b>" + esc(r.name) + '</b><span class="lang"><i style="background:' + repoColor(r) + '"></i>' + esc(r.lang) + "</span></div></div><p>" + esc(r.desc) + '</p><div class="stars">★ ' + r.stars + " · ⑂ " + r.forks + "</div></div>"
+              '<div class="filecard" data-r="' + esc(r.name) + '"><div class="fc-top">' + cover(r) + "<div><b>" + esc(r.name) + '</b><span class="lang"><i style="background:' + repoColor(r) + '"></i>' + esc(r.lang) + "</span></div></div><p>" + esc(r.desc) + '</p><div class="stars">★ ' + num(r.stars) + " · ⑂ " + num(r.forks) + "</div></div>"
           )
           .join("") +
         "</div>";
@@ -180,7 +183,10 @@ export function createExplorerApp(env) {
 
       renderFn = render;
       render();
-      return { applyOptions };
+      return {
+        applyOptions,
+        destroy: () => { renderFn = null; bodyRef = null; },
+      };
     },
   };
 }

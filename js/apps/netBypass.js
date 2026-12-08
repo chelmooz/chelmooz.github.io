@@ -1,675 +1,395 @@
 /**
  * js/apps/netBypass.js — Mini-jeu NetBypass (puzzle réseau TSSR style Watch Dogs 2).
- * Moteur pur dans js/core/networkGraph.js, interface SVG + mini-console.
+ * Moteur pur dans js/core/networkGraph.js, interface Canvas + HUD + console.
+ * Contrats : `render(body, rec)` construit le DOM UNE fois et retourne `cleanup()` ;
+ * `getNetBypassState()` expose l'état pour les tests ; `applyOptions({level})` (1-based).
  */
-import { LEVELS, createLevelState, evaluateGraph, applyPower, updateACLStates, checkWinCondition, tickTimer, checkWinCondition as checkWin, getDirection, canConnect, rotateNode as rotateNodeCore, checkBidirectionalConnection, hasIncompatiblePort, solveLevel } from "../core/networkGraph.js";
-import { NODE_TYPES, ACL_STATES, GAME_STATUS, DIFFICULTIES } from "../core/networkGraph.js";
+import {
+  LEVELS, GAME_STATUS, ACL_STATES, NODE_TYPES,
+  createLevelState, rotateNode, settleGraph, activateTTL, tickTimer, checkWinCondition, solveLevel,
+} from "../core/networkGraph.js";
+
+const STAGE_PX = 520;
+const CELL_MAX = 80;
+const MAX_LOGS = 20;
+const KEY_BEST = "netbypassBest";
+const KEY_PROGRESS = "netbypassProgress";
+const PAUSED = "paused";
+
+const netBypassState = { status: "idle", level: 1, moves: 0, ttlRemaining: null, score: 0, completedLevels: [] };
+
+export function getNetBypassState() {
+  return { ...netBypassState, completedLevels: [...netBypassState.completedLevels] };
+}
 
 export function createNetBypassApp(env) {
-  const { $, $$, esc, t, icon, Audio, WM, store, bus } = env;
-  let raf = null;
-  let timerInterval = null;
-  let lastFrame = 0;
-  let currentLevelIndex = 0;
-  let gameState = null;
-  let selectedNodeId = null;
-  let hoveredNodeId = null;
-  let logBuffer = [];
-  const MAX_LOGS = 20;
-  const LOG_LIFETIME = 5000;
+  const { $, esc, t, icon, Audio, WM, store, getLang, bus } = env;
+  let api = null;
 
-  const netBypassApi = {
-    getState: () => ({
-      status: gameState?.status || 'idle',
-      level: currentLevelIndex + 1,
-      moves: gameState?.moves || 0,
-      timeRemaining: gameState?.timer || 0,
-      completedLevels: [...(store.get("netBypassProgress") || [])],
-    }),
-    newGame: (levelIdx) => startNewGame(levelIdx),
-    selectNode: (nodeId) => handleNodeClick(nodeId),
-    pause: () => pauseGame(),
-    resume: () => resumeGame(),
-    reset: () => resetCurrentLevel(),
-  };
+  function render(body, rec) {
+    const win = body.closest(".window");
+    let levelIdx = 0;
+    let game = null;
+    let status = GAME_STATUS.IDLE;
+    let hoverId = null;
+    let cursorId = null;
+    let raf = 0;
+    let last = 0;
+    let logs = [];
+    let score = 0;
+    let disposed = false;
 
-  function logMessage(message, type = 'info') {
-    const timestamp = new Date().toLocaleTimeString();
-    const prefix = {
-      info: '[INFO]',
-      ok: '[OK]',
-      wait: '[WAIT]',
-      deny: '[DENY]',
-      allow: '[ALLOW]',
-      warn: '[WARN]',
-      error: '[ERROR]',
-      success: '[SUCCESS]',
-    }[type] || '[INFO]';
-    logBuffer.push({ time: timestamp, text: `${prefix} ${message}`, type });
-    if (logBuffer.length > MAX_LOGS) logBuffer.shift();
-    updateConsole();
-  }
+    body.innerHTML =
+      '<div class="netbypass-app">' +
+      '<div class="netbypass-hud">' +
+      '<div class="netbypass-level-selector"><span class="lbl">' + esc(t("netbypassLevel")) + '</span><select id="nb-level-select" class="netbypass-level-select" data-netbypass-level></select></div>' +
+      '<div><span class="lbl">' + esc(t("netbypassMoves")) + '</span><span class="val" id="nb-moves">0</span></div>' +
+      '<div><span class="lbl">' + esc(t("netbypassTime")) + '</span><span class="val" id="nb-timer">\u221e</span></div>' +
+      '<div><span class="lbl">' + esc(t("netbypassBest")) + '</span><span class="val best" id="nb-best">0</span></div>' +
+      "</div>" +
+      '<div class="netbypass-targets"><span class="lbl">' + esc(t("netbypassTargets")) + '</span><div class="targets-list" id="nb-targets-list"></div></div>' +
+      '<div class="netbypass-stage">' +
+      '<canvas id="nb-canvas" data-netbypass-canvas tabindex="0" role="img" aria-label="NetBypass"></canvas>' +
+      '<div class="netbypass-overlay" id="nb-overlay">' +
+      '<h3 id="nb-ov-title"></h3><p id="nb-ov-msg"></p>' +
+      '<button type="button" class="btn primary" id="nb-start" data-netbypass-start></button>' +
+      "</div></div>" +
+      '<div class="netbypass-console" id="nb-console" aria-live="polite"></div>' +
+      '<div class="netbypass-hint">' + esc(t("netbypassHint")) + "</div>" +
+      "</div>";
 
-  function updateConsole() {
-    const consoleEl = $("#nb-console", bodyRef);
-    if (!consoleEl) return;
-    consoleEl.innerHTML = logBuffer.map(l => `<span class="log-${l.type}">[${l.time}] ${l.text}</span>`).join("<br>");
-    consoleEl.scrollTop = consoleEl.scrollHeight;
-  }
+    const cv = $("#nb-canvas", body);
+    const ctx = cv.getContext("2d");
+    const selectEl = $("#nb-level-select", body);
+    const movesEl = $("#nb-moves", body);
+    const timerEl = $("#nb-timer", body);
+    const bestEl = $("#nb-best", body);
+    const listEl = $("#nb-targets-list", body);
+    const overlay = $("#nb-overlay", body);
+    const ovTitle = $("#nb-ov-title", body);
+    const ovMsg = $("#nb-ov-msg", body);
+    const startBtn = $("#nb-start", body);
+    const consoleEl = $("#nb-console", body);
 
-  function addLog(message, type) {
-    logMessage(message, type);
-  }
+    const lang = () => (getLang && getLang()) || "fr";
+    const levelName = (l) => l.name[lang()] || l.name.fr;
+    const cellSize = () => Math.min(CELL_MAX, Math.floor(STAGE_PX / LEVELS[levelIdx].gridSize));
+    const safeGet = (k, d) => { try { return store.get(k, d); } catch { return d; } };
+    const safeSet = (k, v) => { try { store.set(k, v); } catch { /* storage indisponible */ } };
 
-  function getDifficultyConfig() {
-    const rand = Math.random();
-    if (rand < 0.33) return "EASY";
-    if (rand < 0.66) return "NORMAL";
-    return "HARD";
-  }
+    LEVELS.forEach((l, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = i + 1 + ". " + levelName(l);
+      selectEl.appendChild(o);
+    });
 
-  function startNewGame(levelIdx = currentLevelIndex) {
-    currentLevelIndex = Math.max(0, Math.min(levelIdx, LEVELS.length - 1));
-    const level = LEVELS[currentLevelIndex];
-    gameState = {
-      levelId: level.id,
-      nodes: JSON.parse(JSON.stringify(LEVELS[currentLevelIndex].nodes)),
-      gridSize: level.gridSize,
-      levelConfig: LEVELS[currentLevelIndex],
-      status: 'idle',
-      moves: 0,
-      startTime: null,
-      elapsed: 0,
-      timer: 0,
-      selectedNode: null,
-      hoveredNode: null,
-      timerStart: 0,
-      lastFrame: 0,
-    };
-    logBuffer = [];
-    addLog(`[INIT] Niveau ${level.id} chargé : ${level.name.fr}`, 'info');
-    if (raf) cancelAnimationFrame(raf);
-    if (timerInterval) clearInterval(timerInterval);
-    render();
-  }
-
-  function resetCurrentLevel() {
-    if (gameState && gameState.status === 'running') {
-      pauseGame();
+    function ttlRemaining() {
+      if (!game) return null;
+      const act = game.nodes.filter((n) => n.ttl && n.ttl.active);
+      if (!act.length) return null;
+      return Math.ceil(Math.min(...act.map((n) => n.ttl.current)) / 1000);
     }
-    startNewGame(currentLevelIndex);
-  }
-
-  function pauseGame() {
-    if (gameState && gameState.status === 'running') {
-      gameState.status = 'paused';
-      if (timerInterval) clearInterval(timerInterval);
-      logMessage('Partie en pause', 'wait');
-      render();
-    }
-  }
-
-  function resumeGame() {
-    if (gameState && gameState.status === 'paused') {
-      gameState.status = 'running';
-      startTimer();
-      logMessage('Partie reprise', 'ok');
-      render();
-    }
-  }
-
-  function startTimer() {
-    if (timerInterval) clearInterval(timerInterval);
-    gameState.timerStart = Date.now();
-    timerInterval = setInterval(() => {
-      if (gameState.status !== 'running') return;
-      gameState.elapsed = Date.now() - gameState.timerStart;
-      const level = LEVELS[currentLevelIndex];
-      if (level.timeLimit) {
-        const remaining = Math.max(0, Math.ceil((level.timeLimit - (Date.now() - gameState.timerStart)) / 1000));
-        if (remaining <= 0) {
-          loseGame('timeout');
-        }
-      }
-      render();
-    }, 100);
-  }
-
-  function loseGame(reason) {
-    if (gameState.status !== 'running') return;
-    gameState.status = reason === 'timeout' ? 'timeout' : 'lost';
-    if (timerInterval) clearInterval(timerInterval);
-    addLog(reason === 'timeout' ? 'TIMEOUT : Temps écoulé' : 'ÉCHEC : Connexion impossible', 'error');
-    logMessage('Partie perdue', 'error');
-    render();
-  }
-
-  function winGame() {
-    if (gameState.status !== 'running') return;
-    gameState.status = 'won';
-    if (timerInterval) clearInterval(timerInterval);
-    const timeBonus = Math.max(0, Math.floor((LEVELS[currentLevelIndex].timeLimit || 60000) - (Date.now() - gameState.timerStart)) / 1000) * 10;
-    const baseScore = 1000 * (currentLevelIndex + 1);
-    const totalScore = Math.floor(baseScore + timeBonus);
-    const best = store.get("netBypassBest", 0);
-    if (totalScore > best) {
-      store.set("netBypassBest", totalScore);
-    }
-    const progress = store.get("netBypassProgress") || [];
-    if (!progress.includes(currentLevelIndex + 1)) {
-      progress.push(currentLevelIndex + 1);
-      store.set("netBypassProgress", progress);
-    }
-    addLog(`VICTOIRE ! Score: ${totalScore}`, 'success');
-    logMessage('Niveau terminé', 'success');
-    // Événement bus pour niveau 3
-    if (currentLevelIndex === 2) {
-      bus.emit('netbypass:level3-complete', { score: totalScore });
-    }
-    render();
-  }
-
-  function handleNodeClick(nodeId) {
-    if (!gameState || gameState.status !== 'running') return;
-    const node = gameState.nodes.find(n => n.id === nodeId);
-    if (!node) return;
-    if (node.type === 'source' || node.type === 'target') return;
-
-    // Rotate node
-    const rotated = rotateNodeCore(gameState.nodes.find(n => n.id === nodeId));
-    const idx = gameState.nodes.findIndex(n => n.id === nodeId);
-    gameState.nodes[idx] = rotated;
-    gameState.moves++;
-    logMessage(`Rotation nœud ${nodeId} (${rotated.rotation * 90}°)`, 'info');
-
-    // Re-evaluate graph
-    const evalResult = evaluateGraph(gameState.nodes, gameState.gridSize);
-    applyPower(gameState.nodes, evalResult.powered);
-    updateACLStates(gameState.nodes);
-
-    // Check win condition
-    if (checkWin(gameState, LEVELS[currentLevelIndex])) {
-      winGame();
-      return;
+    function syncState() {
+      const prog = safeGet(KEY_PROGRESS, []);
+      netBypassState.status = status;
+      netBypassState.level = levelIdx + 1;
+      netBypassState.moves = game ? game.moves : 0;
+      netBypassState.ttlRemaining = ttlRemaining();
+      netBypassState.score = score;
+      netBypassState.completedLevels = Array.isArray(prog) ? [...prog] : [];
     }
 
-    // Check TTL nodes
-    checkTTLNodes();
-
-    render();
-    logMessage(`Coup ${gameState.moves}`, 'info');
-  }
-
-  function checkTTLNodes() {
-    for (const node of gameState.nodes) {
-      if (node.ttl && node.ttl.active && node.ttl.current <= 0) {
-        loseGame('timeout');
-        break;
-      }
+    function log(text, type) {
+      logs.push({ time: new Date().toLocaleTimeString(), text, type: type || "info" });
+      if (logs.length > MAX_LOGS) logs.shift();
+      consoleEl.textContent = "";
+      logs.forEach((l) => {
+        const s = document.createElement("div");
+        s.className = "log-" + l.type;
+        s.textContent = "[" + l.time + "] " + l.text;
+        consoleEl.appendChild(s);
+      });
+      consoleEl.scrollTop = consoleEl.scrollHeight;
     }
-  }
 
-  function updateTimer() {
-    if (gameState.status !== 'running') return;
-    const level = LEVELS[currentLevelIndex];
-    if (level.timeLimit) {
-      const elapsed = Date.now() - gameState.timerStart;
-      const remaining = Math.max(0, Math.ceil((level.timeLimit - (Date.now() - gameState.timerStart)) / 1000));
-      gameState.timer = remaining;
-      if (remaining <= 0) {
-        loseGame('timeout');
-      }
+    function updateTimer() {
+      const r = ttlRemaining();
+      if (r != null) { timerEl.textContent = r + "s"; return; }
+      const withTtl = game ? game.nodes.filter((n) => n.ttl) : [];
+      timerEl.textContent = withTtl.length ? Math.ceil(Math.max(...withTtl.map((n) => n.ttl.max)) / 1000) + "s" : "\u221e";
     }
-  }
-
-  function gameLoop(now) {
-    if (!gameState) return;
-    if (gameState.status === 'running') {
+    function updateTargets() {
+      listEl.textContent = "";
+      game.nodes
+        .filter((n) => n.type === NODE_TYPES.TARGET || n.type === NODE_TYPES.FIREWALL || n.type === NODE_TYPES.TIMED)
+        .forEach((n) => {
+          const row = document.createElement("div");
+          row.className = "netbypass-target-item" + (n.powered ? " powered" : "") + (n.acl ? " " + n.acl.state : "");
+          const name = document.createElement("span");
+          name.className = "target-name";
+          name.textContent = n.id;
+          const st = document.createElement("span");
+          st.className = "target-status";
+          st.textContent = (n.powered ? "\u25cf " : "\u25cb ") + (n.acl ? "[" + n.acl.state + "]" : "");
+          row.append(name, st);
+          listEl.appendChild(row);
+        });
+    }
+    function updateOverlay() {
+      const idle = status === GAME_STATUS.IDLE;
+      const ended = status === GAME_STATUS.WON || status === GAME_STATUS.LOST || status === GAME_STATUS.TIMEOUT;
+      const paused = status === PAUSED;
+      overlay.classList.toggle("hidden", !(idle || ended || paused));
+      if (!(idle || ended || paused)) return;
+      const lvl = LEVELS[levelIdx];
+      ovTitle.textContent = status === GAME_STATUS.WON ? t("netbypassWin") : status === GAME_STATUS.TIMEOUT ? t("netbypassTimeout") : status === GAME_STATUS.LOST ? t("netbypassLose") : paused ? t("pause") : t("netbypassProtocol");
+      ovMsg.textContent = status === GAME_STATUS.WON ? t("score") + " " + score : idle ? (lvl.description[lang()] || lvl.description.fr) : paused ? t("netbypassHint") : t("netbypassTimeoutMsg");
+      startBtn.innerHTML = icon(ended ? "reset" : "play") + esc(t(paused ? "resume" : idle ? "start" : "restart"));
+    }
+    function updateHud() {
+      movesEl.textContent = String(game ? game.moves : 0);
+      bestEl.textContent = String(safeGet(KEY_BEST, 0));
       updateTimer();
-      // Check TTL nodes
-      for (const node of gameState.nodes) {
-        if (node.ttl && node.ttl.active && node.ttl.current > 0) {
-          node.ttl.current -= 16; // ~60fps
-          if (node.ttl.current <= 0) {
-            node.ttl.current = 0;
-            node.ttl.active = false;
-            loseGame('timeout');
-          }
-        }
+      updateTargets();
+      updateOverlay();
+      syncState();
+    }
+
+    function draw() {
+      if (!game) return;
+      const size = game.gridSize;
+      const cs = cellSize();
+      ctx.fillStyle = "#050810";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.strokeStyle = "rgba(0,255,136,0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < size; i++) {
+        ctx.beginPath(); ctx.moveTo(i * cs, 0); ctx.lineTo(i * cs, cv.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * cs); ctx.lineTo(cv.width, i * cs); ctx.stroke();
       }
-    }
-    raf = requestAnimationFrame(gameLoop);
-  }
-
-  function render() {
-    if (!gameState) {
-      startNewGame(0);
-      return;
-    }
-
-    const level = LEVELS[currentLevelIndex];
-    const config = level;
-    const size = config.gridSize;
-    const cellSize = Math.min(80, Math.floor(520 / config.gridSize));
-    const canvasSize = size * cellSize;
-
-    bodyRef.innerHTML = `
-      <div class="netbypass-app">
-        <div class="netbypass-hud">
-          <div class="netbypass-level-selector">
-            <span class="lbl">${esc(t("netbypassLevel"))}</span>
-            <select id="nb-level-select" class="netbypass-level-select">
-              ${LEVELS.map((l, i) => `<option value="${i}" ${i === currentLevelIndex ? 'selected' : ''}>${esc(l.name.fr)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="netbypass-moves">
-            <span class="lbl">${esc(t("netbypassMoves"))}</span>
-            <span class="val" id="nb-moves">${gameState.moves}</span>
-          </div>
-          <div class="netbypass-timer">
-            <span class="lbl">${esc(t("netbypassTime"))}</span>
-            <span class="val" id="nb-timer">${level.timeLimit ? Math.max(0, Math.ceil((level.timeLimit - (Date.now() - (gameState.timerStart || Date.now()))) / 1000)) : '∞'}s</span>
-          </div>
-          <div class="netbypass-score">
-            <span class="lbl">${esc(t("score"))}</span>
-            <span class="val" id="nb-score">0</span>
-            <span class="lbl">${esc(t("best"))}</span>
-            <span class="val best" id="nb-best">${store.get("netbypassBest", 0)}</span>
-          </div>
-        </div>
-        <div class="netbypass-targets" id="nb-targets">
-          <span class="lbl">${esc(t("netbypassTargets"))}</span>
-          <div class="targets-list" id="nb-targets-list"></div>
-        </div>
-        <div class="netbypass-stage">
-          <canvas id="nb-canvas" width="${config.gridSize * 80}" height="${config.gridSize * 80}" tabindex="0"></canvas>
-          <div class="netbypass-overlay" id="nb-overlay">
-            <h3 id="nb-ov-title">${esc(t("netbypassProtocol"))}</h3>
-            <p id="nb-ov-msg">${esc(t("netbypassHint"))}</p>
-            <button class="btn primary" id="nb-start">${icon("play")}${esc(t("start"))}</button>
-            <button class="btn ghost" id="nb-reset">${icon("reset")}${esc(t("reset"))}</button>
-          </div>
-        </div>
-        <div class="netbypass-console" id="nb-console"></div>
-        <div class="netbypass-hint">${esc(t("netbypassHint"))}</div>
-      </div>
-    `;
-
-    const cv = $("#nb-canvas", bodyRef);
-    const ctx = cv.getContext("2d");
-
-    drawGrid(ctx, config.gridSize);
-
-    // UI elements
-    const levelSelect = $("#nb-level-select", bodyRef);
-    const startBtn = $("#nb-start", bodyRef);
-    const resetBtn = $("#nb-reset", bodyRef);
-    const canvas = cv;
-
-    levelSelect.addEventListener("change", (e) => {
-      startNewGame(parseInt(e.target.value, 10));
-    });
-
-    $("#nb-start", bodyRef).addEventListener("click", () => {
-      if (gameState.status === 'idle' || gameState.status === 'lost' || gameState.status === 'won') {
-        startNewGame(currentLevelIndex);
-      } else if (gameState.status === 'paused') {
-        resumeGame();
-      }
-    });
-
-    resetBtn.addEventListener("click", () => {
-      resetCurrentLevel();
-    });
-
-    // Level selector change
-    const levelSelectEl = $("#nb-level-select", bodyRef);
-    if (levelSelectEl) {
-      levelSelectEl.addEventListener("change", (e) => {
-        startNewGame(parseInt(e.target.value, 10));
-      });
-    }
-
-    // Start button
-    const startBtnEl = $("#nb-start", bodyRef);
-    if (startBtnEl) {
-      startBtnEl.addEventListener("click", () => {
-        if (gameState.status === 'idle' || gameState.status === 'lost' || gameState.status === 'won') {
-          startNewGame(currentLevelIndex);
-        } else if (gameState.status === 'paused') {
-          resumeGame();
-        }
-      });
-    }
-
-    // Reset button
-    const resetBtnEl = $("#nb-reset", bodyRef);
-    if (resetBtnEl) {
-      resetBtnEl.addEventListener("click", () => resetCurrentLevel());
-    }
-
-    // Draw grid
-    drawGrid();
-
-    // Event listeners
-    canvas.addEventListener("click", onCanvasClick);
-    canvas.addEventListener("mousemove", onCanvasMouseMove);
-
-    // Keyboard
-    window.addEventListener("keydown", onKeyDown);
-
-    // Update targets list
-    updateTargetsList();
-
-    // Start game loop
-    if (!raf) {
-      lastFrame = performance.now();
-      raf = requestAnimationFrame(gameLoop);
-    }
-
-    updateUI();
-
-    function onCanvasClick(e) {
-      if (gameState.status !== 'running') return;
-      const rect = canvas.getBoundingClientRect();
-      const clickCellSize = Math.min(80, Math.floor(520 / config.gridSize));
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const c = Math.floor(x / clickCellSize);
-      const r = Math.floor(y / clickCellSize);
-      if (r >= 0 && r < size && c >= 0 && c < size) {
-        const node = gameState.nodes.find(n => n.row === r && n.col === c);
-        if (node) handleNodeClick(node.id);
-      }
-    }
-
-    function onCanvasMouseMove(e) {
-      if (gameState.status !== 'running') return;
-      const rect = canvas.getBoundingClientRect();
-      const hoverCellSize = Math.min(80, Math.floor(520 / config.gridSize));
-      const x = e.clientX - canvas.getBoundingClientRect().left;
-      const y = e.clientY - canvas.getBoundingClientRect().top;
-      const c = Math.floor(x / hoverCellSize);
-      const r = Math.floor(y / hoverCellSize);
-      if (r >= 0 && r < config.gridSize && c >= 0 && c < config.gridSize) {
-        const node = gameState.nodes.find(n => n.row === r && n.col === c);
-        if (node && node.id !== hoveredNodeId) {
-          hoveredNodeId = node.id;
-          render();
-        } else if (!node && hoveredNodeId) {
-          hoveredNodeId = null;
-          render();
-        }
-      } else {
-        if (hoveredNodeId) {
-          hoveredNodeId = null;
-          render();
-        }
-      }
-    }
-
-    function onKeyDown(e) {
-      if (WM.getActive() !== "netbypass") return;
-      const winEl = bodyRef.closest(".window");
-      if (winEl && !winEl.contains(e.target)) return;
-      const ae = document.activeElement;
-      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
-
-      const k = e.key;
-      const map = {
-        ArrowUp: { dr: -1, dc: 0 }, ArrowDown: { dr: 1, dc: 0 },
-        ArrowLeft: { dr: 0, dc: -1 }, ArrowRight: { dr: 0, dc: 1 },
-      };
-      const mv = map[k];
-      if (mv && gameState.status === 'running') {
-        e.preventDefault();
-        const r = (hoveredNodeId ? gameState.nodes.find(n => n.id === hoveredNodeId)?.row : -1) + mv.dr;
-        const c = (hoveredNodeId ? gameState.nodes.find(n => n.id === hoveredNodeId)?.col : -1) + mv.dc;
-        if (r >= 0 && r < config.gridSize && c >= 0 && c < config.gridSize) {
-          const node = gameState.nodes.find(n => n.row === r && n.col === c);
-          if (node) handleNodeClick(node.id);
-        }
-      } else if (k === " ") {
-        e.preventDefault();
-        if (gameState.status === 'idle' || gameState.status === 'lost' || gameState.status === 'won') {
-          startNewGame(currentLevelIndex);
-        } else if (gameState.status === 'running') {
-          pauseGame();
-        } else if (gameState.status === 'paused') {
-          resumeGame();
-        }
-      } else if (k === "r" || k === "R") {
-        if (gameState.status !== 'running') {
-          startNewGame(currentLevelIndex);
-        }
-      } else if (k === "Escape") {
-        if (gameState.status === 'running') pauseGame();
-      }
-    }
-  }
-
-  function updateUI() {
-    const movesEl = $("#nb-moves", bodyRef);
-    if (movesEl) movesEl.textContent = gameState.moves;
-
-    const timerEl = $("#nb-timer", bodyRef);
-    if (timerEl) {
-      const level = LEVELS[currentLevelIndex];
-      if (level.timeLimit && gameState.status === 'running') {
-        const remaining = Math.max(0, Math.ceil((level.timeLimit - (Date.now() - gameState.timerStart)) / 1000));
-        timerEl.textContent = remaining + "s";
-      } else if (level.timeLimit) {
-        timerEl.textContent = Math.ceil(level.timeLimit / 1000) + "s";
-      } else {
-        timerEl.textContent = "∞";
-      }
-    }
-
-    const scoreEl = $("#nb-score", bodyRef);
-    if (scoreEl) scoreEl.textContent = gameState.moves * 100;
-
-    const bestEl = $("#nb-best", bodyRef);
-    if (bestEl) bestEl.textContent = store.get("netbypassBest", 0);
-
-    // Update targets list
-    const targetsList = $("#nb-targets-list", bodyRef);
-    if (targetsList) {
-      const targets = gameState.nodes.filter(n => n.type === 'target' || n.type === 'firewall' || n.type === 'timed');
-      targetsList.innerHTML = targets.map(t => `
-        <div class="netbypass-target-item ${t.powered ? 'powered' : ''} ${t.type === 'firewall' && t.acl ? t.acl.state : ''}">
-          <span class="target-name">${esc(t.id)}</span>
-          <span class="target-status">${t.powered ? '🟢' : '🔴'} ${t.acl ? '[' + t.acl.state + ']' : ''} ${t.ttl && t.ttl.active ? '⏱️ ' + Math.ceil(t.ttl.current / 1000) + 's' : ''}</span>
-        </div>
-      `).join("");
-    }
-
-    // Update overlay
-    const overlay = $("#nb-overlay", bodyRef);
-    if (overlay) {
-      if (gameState.status === 'idle' || gameState.status === 'lost' || gameState.status === 'won') {
-        overlay.classList.remove("hidden");
-        const title = $("#nb-ov-title", bodyRef);
-        const msg = $("#nb-ov-msg", bodyRef);
-        const btn = $("#nb-start", bodyRef);
-        if (title) title.textContent = gameState.status === 'won' ? "VICTOIRE" : gameState.status === 'lost' ? "ÉCHEC" : "NETBYPASS";
-        if (msg) {
-          if (gameState.status === 'won') msg.textContent = "Niveau terminé avec succès !";
-          else if (gameState.status === 'lost') msg.textContent = "Connexion échouée. Réessayez ?";
-          else msg.textContent = "Cliquez pour commencer";
-        }
-        if (btn) {
-          btn.innerHTML = icon(gameState.status === 'idle' ? "play" : "reset") + esc(t(gameState.status === 'idle' ? "start" : "restart"));
-        }
-        overlay.classList.remove("hidden");
-      } else {
-        overlay.classList.add("hidden");
-      }
-    }
-
-    // Update canvas
-    drawGrid();
-  }
-
-  function drawGrid() {
-    const cv = $("#nb-canvas", bodyRef);
-    if (!cv) return;
-    const ctx = cv.getContext("2d");
-    const size = LEVELS[currentLevelIndex].gridSize;
-    const cellSize = Math.min(80, Math.floor(520 / size));
-    cv.width = size * cellSize;
-    cv.height = size * cellSize;
-    const ctx2d = cv.getContext("2d");
-
-    // Background grid
-    ctx.fillStyle = "#050810";
-    ctx.fillRect(0, 0, cv.width, cv.height);
-
-    // Grid lines
-    ctx.strokeStyle = "rgba(0, 255, 136, 0.08)";
-    ctx.lineWidth = 1;
-    for (let i = 1; i < size; i++) {
-      ctx.beginPath(); ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, cv.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i * cellSize); ctx.lineTo(cv.width, i * cellSize); ctx.stroke();
-    }
-
-    // Draw connections first
-    if (gameState) {
-      const evalResult = evaluateGraph(gameState.nodes, LEVELS[currentLevelIndex].gridSize);
-      applyPower(gameState.nodes, evalResult.powered);
-      updateACLStates(gameState.nodes);
-
-      // Draw connections
-      ctx.strokeStyle = "#00ff8844";
-      ctx.lineWidth = 3;
-      ctx.lineCap = "round";
-      for (const node of gameState.nodes) {
-        if (!node.powered) continue;
-        for (const connId of node.connections || []) {
-          const target = gameState.nodes.find(n => n.id === connId);
-          if (target && target.powered) {
-            const cs = Math.min(80, Math.floor(520 / LEVELS[currentLevelIndex].gridSize));
-            ctx.beginPath();
-            ctx.moveTo(node.col * cellSize + cellSize / 2, node.row * cellSize + cellSize / 2);
-            ctx.lineTo(target.col * cellSize + cellSize / 2, target.row * cellSize + cellSize / 2);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Draw nodes
-      const cs = Math.min(80, Math.floor(520 / size));
-      for (const node of gameState.nodes) {
-        const x = node.col * cellSize;
-        const y = node.row * cellSize;
-        const cs = Math.min(80, Math.floor(520 / size));
-        const isHovered = hoveredNodeId === node.id;
-        const isSelected = selectedNodeId === node.id;
-        const isPowered = node.powered;
-
-        // Node background
-        ctx.fillStyle = isHovered ? "#00331a" : node.powered ? "#001a08" : "#050810";
-        ctx.fillRect(x, y, cs, cs);
-
-        // Border
-        if (node.type === 'firewall') {
-          ctx.strokeStyle = node.acl && node.acl.state === 'unlocked' ? "#00ff88" : "#f87171";
-        } else if (node.type === 'timed') {
-          ctx.strokeStyle = "#fbbf24";
-        } else if (node.type === 'source') {
-          ctx.strokeStyle = "#00ff88";
-        } else if (node.type === 'target') {
-          ctx.strokeStyle = node.powered ? "#00ff88" : "#f87171";
-        } else {
-          ctx.strokeStyle = isPowered ? "#00ff8844" : "#0a1a10";
-        }
-        ctx.lineWidth = isHovered ? 3 : 1;
+      const edge = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+      game.nodes.forEach((n) => {
+        const x = n.col * cs;
+        const y = n.row * cs;
+        const cx = x + cs / 2;
+        const cy = y + cs / 2;
+        const hot = n.id === hoverId || n.id === cursorId;
+        ctx.fillStyle = hot ? "#00331a" : n.powered ? "#001a08" : "#070b14";
+        ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2);
+        ctx.lineCap = "round";
+        ctx.lineWidth = Math.max(3, cs * 0.08);
+        ctx.strokeStyle = n.powered ? "#00ff88" : "#3a4658";
+        n.ports.forEach((p) => {
+          const [dx, dy] = edge[p];
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * (cs / 2 - 2), cy + dy * (cs / 2 - 2)); ctx.stroke();
+        });
+        ctx.lineWidth = hot ? 3 : 1;
+        ctx.strokeStyle =
+          n.type === NODE_TYPES.FIREWALL ? (n.acl && n.acl.state === ACL_STATES.UNLOCKED ? "#00ff88" : "#f87171")
+          : n.type === NODE_TYPES.TIMED ? "#fbbf24"
+          : n.type === NODE_TYPES.SOURCE ? "#22d3ee"
+          : n.type === NODE_TYPES.TARGET ? (n.powered ? "#00ff88" : "#f87171")
+          : hot ? "#00ff88" : "#1b2a22";
         ctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
-
-        // Port indicators
-        ctx.fillStyle = "#00ff8888";
-        for (const port of node.ports) {
-          let px = x + cs / 2;
-          let py = y + cs / 2;
-          const inset = 4;
-          if (port === 'N') { px = x + cs / 2; py = y + inset; }
-          else if (port === 'S') { px = x + cs / 2; py = y + cs - inset; }
-          else if (port === 'E') { px = x + cs - inset; py = y + cs / 2; }
-          else if (port === 'W') { px = x + inset; py = y + cs / 2; }
-          ctx.beginPath();
-          ctx.arc(px, py, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Node symbol
-        let symbol = "";
-        let symColor = node.powered ? "#00ff88" : "#666";
-        switch (node.type) {
-          case 'source': symbol = "◉"; symColor = "#00ff88"; break;
-          case 'target': symbol = "◆"; symColor = node.powered ? "#00ff88" : "#f87171"; break;
-          case 'firewall': symbol = "🔒"; symColor = node.acl && node.acl.state === 'unlocked' ? "#00ff88" : "#f87171"; break;
-          case 'timed': symbol = "⏱"; symColor = "#fbbf24"; break;
-          case 'switch': symbol = "⬢"; symColor = node.powered ? "#00ff88" : "#666"; break;
-          case 'router': symbol = "◆"; symColor = node.powered ? "#00ff88" : "#666"; break;
-          default: symbol = "●";
-        }
-        ctx.fillStyle = symColor;
-        ctx.font = `bold ${Math.max(12, Math.floor(cs * 0.4))}px monospace`;
+        const sym = { source: "\u25c9", target: "\u25c6", firewall: "\u25a3", timed: "\u23f1", switch: "\u25cf", router: "\u25cf" }[n.type] || "\u25cf";
+        ctx.fillStyle = n.type === NODE_TYPES.SOURCE ? "#22d3ee" : n.powered ? "#00ff88" : "#667085";
+        ctx.font = "bold " + Math.max(12, Math.floor(cs * 0.34)) + "px monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(symbol, x + cs / 2, y + cs / 2 + 2);
-
-        // Rotation indicator
-        if (node.rotation > 0) {
-          ctx.fillStyle = "#00ff8888";
-          ctx.font = `bold ${Math.max(8, Math.floor(cs * 0.15))}px monospace`;
-          ctx.fillText(`${node.rotation * 90}°`, x + cs - 12, y + 12);
-        }
-
-        // TTL badge
-        if (node.ttl && node.ttl.active) {
-          const remaining = Math.ceil(node.ttl.current / 1000);
-          ctx.fillStyle = remaining > 5 ? "#fbbf24" : "#f87171";
-          ctx.font = `bold ${Math.max(8, Math.floor(cs * 0.15))}px monospace`;
+        ctx.fillText(sym, cx, cy);
+        if (n.ttl && n.ttl.active) {
+          const rem = Math.ceil(n.ttl.current / 1000);
+          ctx.fillStyle = rem > 5 ? "#fbbf24" : "#f87171";
+          ctx.font = "bold " + Math.max(9, Math.floor(cs * 0.16)) + "px monospace";
           ctx.textAlign = "right";
-          ctx.fillText(`TTL: ${remaining}s`, x + cs - 4, y + cs - 4);
+          ctx.fillText(rem + "s", x + cs - 5, y + cs - 8);
         }
+      });
+    }
 
-        // Firewall state
-        if (node.type === 'firewall' && node.acl) {
-          ctx.fillStyle = node.acl.state === 'unlocked' ? "#00ff88" : "#f87171";
-          ctx.font = `bold ${Math.max(8, Math.floor(cs * 0.15))}px monospace`;
-          ctx.textAlign = "center";
-          ctx.fillText(node.acl.state === 'unlocked' ? "🔓" : "🔒", x + cs / 2, y + cs - 4);
-        }
+    function stopLoop() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    function loop(now) {
+      if (disposed || status !== GAME_STATUS.RUNNING) { raf = 0; return; }
+      const dt = Math.min(250, now - last);
+      last = now;
+      const res = tickTimer({ status, nodes: game.nodes }, dt);
+      if (res.timeout) { finish(GAME_STATUS.TIMEOUT); return; }
+      updateTimer();
+      syncState();
+      draw();
+      raf = requestAnimationFrame(loop);
+    }
+    function startLoop() {
+      stopLoop();
+      last = performance.now();
+      raf = requestAnimationFrame(loop);
+    }
+    function loadLevel(idx) {
+      stopLoop();
+      levelIdx = Math.max(0, Math.min(Number(idx) || 0, LEVELS.length - 1));
+      const lvl = LEVELS[levelIdx];
+      game = createLevelState(lvl);
+      settleGraph(game.nodes, game.gridSize);
+      status = GAME_STATUS.IDLE;
+      score = 0;
+      hoverId = null;
+      cursorId = (game.nodes.find((n) => n.type !== NODE_TYPES.SOURCE && n.type !== NODE_TYPES.TARGET) || {}).id || null;
+      const px = game.gridSize * cellSize();
+      cv.width = px;
+      cv.height = px;
+      selectEl.value = String(levelIdx);
+      logs = [];
+      log("[INIT] " + (levelIdx + 1) + " \u00b7 " + levelName(lvl), "info");
+      draw();
+      updateHud();
+    }
+    function start() {
+      if (status === PAUSED) { resume(); return; }
+      if (status === GAME_STATUS.WON || status === GAME_STATUS.LOST || status === GAME_STATUS.TIMEOUT) loadLevel(levelIdx);
+      status = GAME_STATUS.RUNNING;
+      activateTTL(game.nodes);
+      log(t("netbypassGo"), "ok");
+      Audio.sfx("click");
+      startLoop();
+      draw();
+      updateHud();
+      cv.focus({ preventScroll: true });
+    }
+    function pause() {
+      if (status !== GAME_STATUS.RUNNING) return;
+      status = PAUSED;
+      stopLoop();
+      log(t("pause"), "wait");
+      updateHud();
+    }
+    function resume() {
+      if (status !== PAUSED) return;
+      status = GAME_STATUS.RUNNING;
+      startLoop();
+      log(t("resume"), "ok");
+      updateHud();
+      cv.focus({ preventScroll: true });
+    }
+    function finish(kind) {
+      stopLoop();
+      status = kind;
+      if (kind === GAME_STATUS.WON) {
+        const optimal = solveLevel(LEVELS[levelIdx]).estimatedMoves || game.moves;
+        const eff = Math.max(0, 500 - 50 * Math.max(0, game.moves - optimal));
+        const ttl = ttlRemaining();
+        score = 1000 * (levelIdx + 1) + eff + (ttl ? ttl * 10 : 0);
+        if (score > safeGet(KEY_BEST, 0)) safeSet(KEY_BEST, score);
+        const prog = safeGet(KEY_PROGRESS, []);
+        const list = Array.isArray(prog) ? [...prog] : [];
+        if (!list.includes(levelIdx + 1)) { list.push(levelIdx + 1); safeSet(KEY_PROGRESS, list); }
+        log(t("netbypassWinMsg") + " " + score, "success");
+        Audio.sfx("success");
+      } else {
+        log(t("netbypassTimeoutMsg"), "error");
+        Audio.sfx("over");
+      }
+      draw();
+      updateHud();
+    }
+    function rotateAt(id) {
+      if (status !== GAME_STATUS.RUNNING) return;
+      const node = game.nodes.find((n) => n.id === id);
+      if (!node || node.type === NODE_TYPES.SOURCE || node.type === NODE_TYPES.TARGET) return;
+      const r = rotateNode(node);
+      node.rotation = r.rotation;
+      node.ports = r.ports;
+      game.moves++;
+      settleGraph(game.nodes, game.gridSize);
+      cursorId = id;
+      log(node.id + " \u21bb " + node.rotation * 90 + "\u00b0", "info");
+      Audio.sfx("click");
+      if (checkWinCondition({ status, nodes: game.nodes }, LEVELS[levelIdx])) { finish(GAME_STATUS.WON); return; }
+      draw();
+      updateHud();
+    }
+
+    function nodeAtEvent(e) {
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height || !game) return null;
+      const cs = cellSize();
+      const c = Math.floor(((e.clientX - rect.left) * (cv.width / rect.width)) / cs);
+      const r = Math.floor(((e.clientY - rect.top) * (cv.height / rect.height)) / cs);
+      return game.nodes.find((n) => n.row === r && n.col === c) || null;
+    }
+    function onCanvasClick(e) {
+      const n = nodeAtEvent(e);
+      if (n) rotateAt(n.id);
+    }
+    function onMove(e) {
+      const n = nodeAtEvent(e);
+      const id = n ? n.id : null;
+      if (id !== hoverId) { hoverId = id; draw(); }
+    }
+    function onLeave() { if (hoverId) { hoverId = null; draw(); } }
+    function onKey(e) {
+      if (WM.getActive() !== "netbypass") return;
+      if (win && !win.contains(e.target)) return;
+      const ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+      const k = e.key;
+      const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+      if (mv && status === GAME_STATUS.RUNNING) {
+        e.preventDefault();
+        const cur = game.nodes.find((n) => n.id === cursorId) || game.nodes[0];
+        const nxt = game.nodes.find((n) => n.row === cur.row + mv[0] && n.col === cur.col + mv[1]);
+        if (nxt) { cursorId = nxt.id; draw(); }
+      } else if (k === "Enter" && status === GAME_STATUS.RUNNING) {
+        e.preventDefault();
+        rotateAt(cursorId);
+      } else if (k === " ") {
+        e.preventDefault();
+        if (status === GAME_STATUS.RUNNING) pause();
+        else start();
+      } else if (k === "r" || k === "R") {
+        if (status !== GAME_STATUS.RUNNING) { loadLevel(levelIdx); start(); }
+      } else if (k === "Escape") {
+        pause();
       }
     }
-  }
 
-  function cleanup() {
-    if (raf) cancelAnimationFrame(raf);
-    if (timerInterval) clearInterval(timerInterval);
-    window.removeEventListener("keydown", onKeyDown);
-    if (cv) cv.removeEventListener("click", onCanvasClick);
-    cv.removeEventListener("mousemove", onCanvasMouseMove);
+    cv.addEventListener("click", onCanvasClick);
+    cv.addEventListener("mousemove", onMove);
+    cv.addEventListener("mouseleave", onLeave);
+    startBtn.addEventListener("click", start);
+    selectEl.addEventListener("change", () => loadLevel(selectEl.value));
+    window.addEventListener("keydown", onKey);
+    const offActive = bus.on("wm:active", (id) => {
+      if (id !== "netbypass" && status === GAME_STATUS.RUNNING) pause();
+    });
+
+    api = { loadLevel };
+    loadLevel(0);
+
+    return function cleanup() {
+      disposed = true;
+      stopLoop();
+      window.removeEventListener("keydown", onKey);
+      cv.removeEventListener("click", onCanvasClick);
+      cv.removeEventListener("mousemove", onMove);
+      cv.removeEventListener("mouseleave", onLeave);
+      if (typeof offActive === "function") offActive();
+      api = null;
+      netBypassState.status = "idle";
+    };
   }
 
   return {
     icon: "netbypass",
     color: "linear-gradient(135deg,#06b6d4,#0891b2)",
     w: 640,
-    h: 580,
+    h: 640,
     applyOptions: (opts) => {
-      if (opts && opts.level !== undefined) {
-        startNewGame(opts.level);
-      }
+      if (opts && opts.level !== undefined && api) api.loadLevel((Number(opts.level) || 1) - 1);
     },
     render,
-    getState: () => ({
-      status: gameState?.status || 'idle',
-      level: currentLevelIndex + 1,
-      moves: gameState?.moves || 0,
-      timeRemaining: gameState?.timer || 0,
-      completedLevels: store.get("netBypassProgress") || [],
-    }),
   };
 }

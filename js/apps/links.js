@@ -23,7 +23,7 @@ export function createLinksApp(env) {
         "</div>";
       const contact = body.querySelector("[data-contact-open]");
       if (contact) contact.addEventListener("click", () => WM.open("contact"));
-      return null;
+      return () => {};
     },
   };
 }

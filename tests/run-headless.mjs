@@ -37,15 +37,17 @@ const base = `http://localhost:${server.address().port}`;
 
 if (args.serve) {
   console.log(`Serveur statique : ${base}/  (tests : ${base}/tests/test-runner.html)`);
-} else {
-  const { chromium } = await import("playwright");
-  const browser = await chromium.launch();
-  const page = await browser.newPage();
-  const qs = new URLSearchParams(Object.entries(args).filter(([k]) => ["monkey", "seed", "iterations", "block"].includes(k)));
-  await page.goto(`${base}/tests/test-runner.html${qs.size ? "?" + qs : ""}`);
-  await page.waitForFunction("window.__TEST_RESULT__", null, { timeout: 120000 });
-  const r = await page.evaluate("window.__TEST_RESULT__");
-  await browser.close();
+  } else {
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    page.on("console", msg => console.log(`[CONSOLE ${msg.type()}] ${msg.text()}`));
+    page.on("pageerror", err => console.log(`[PAGEERROR] ${err.message}\n${err.stack}`));
+    const qs = new URLSearchParams(Object.entries(args).filter(([k]) => ["monkey", "seed", "iterations", "block"].includes(k)));
+    await page.goto(`${base}/tests/test-runner.html${qs.size ? "?" + qs : ""}`);
+    await page.waitForFunction("window.__TEST_RESULT__", null, { timeout: 180000 });
+    const r = await page.evaluate("window.__TEST_RESULT__");
+    await browser.close();
   server.close();
 
   const icon = { PASS: "✅", FAIL: "❌", SKIP: "⏭️ " };

@@ -33,6 +33,7 @@ export function createAudio(options = {}) {
 
   function ensure() {
     if (ctx) return true;
+    if (typeof navigator !== "undefined" && navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;

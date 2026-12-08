@@ -206,7 +206,7 @@ function checkACL(node, poweredNodes, allNodes) {
   // Pour l'instant, on vérifie si les nœuds requis sont alimentés
   if (node.acl.requires) {
     return node.acl.requires.every(reqId => {
-      const reqNode = nodes.find(n => n.id === reqId);
+      const reqNode = allNodes.find(n => n.id === reqId);
       return reqNode && reqNode.powered;
     });
   }
@@ -234,7 +234,7 @@ function updateACLStates(nodes) {
 
 // --- Gestion TTL ---
 function tickTimer(state, dtMs) {
-  if (state.status !== 'running') return;
+  if (state.status !== 'running') return { timeout: false };
   
   for (const node of state.nodes) {
     if (node.ttl && node.ttl.active && node.ttl.current > 0) {
@@ -247,6 +247,25 @@ function tickTimer(state, dtMs) {
     }
   }
   return { timeout: false };
+}
+
+function activateTTL(nodes) {
+  for (const node of nodes) {
+    if (node.ttl) {
+      node.ttl.current = node.ttl.max;
+      node.ttl.active = true;
+    }
+  }
+}
+
+function settleGraph(nodes, gridSize) {
+  let changed = true;
+  for (let i = 0; i < nodes.length && changed; i++) {
+    const result = evaluateGraph(nodes, gridSize);
+    applyPower(nodes, result.powered);
+    changed = updateACLStates(nodes);
+  }
+  return evaluateGraph(nodes, gridSize);
 }
 
 // --- Vérification de victoire ---
@@ -470,9 +489,6 @@ export {
   getDirection,
   hasIncompatiblePort,
   solveLevel,
-  LEVELS,
-  NODE_TYPES,
-  ACL_STATES,
-  GAME_STATUS,
-  DIFFICULTIES,
+  activateTTL,
+  settleGraph,
 };

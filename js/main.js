@@ -127,42 +127,27 @@ function boot() {
         const iconsRight = iconsEl ? iconsEl.getBoundingClientRect().right : bounds.w * 0.3;
         const widgetsLeft = widgetsEl ? widgetsEl.getBoundingClientRect().left : bounds.w * 0.7;
 
-        // Ensure apps are registered; if not, wait a bit more
-        const apps = env.apps || (typeof env.getApps === "function" ? env.getApps() : {});
-        if (!apps.profil || !apps.terminal) {
-          console.warn("[Boot] Apps not ready, waiting...");
-          setTimeout(() => {
-            const profilWin = WM.open("profil", {
-              x: Math.max(16, iconsRight + 16),
-              y: 80,
-              w: 590,
-              h: 520,
-              tab: "overview",
-            });
-            const terminalWin = WM.open("terminal", {
-              x: Math.min(bounds.w - 520 - 16, widgetsLeft - 520 - 16),
-              y: 80,
-              w: 520,
-              h: 440,
-            });
-            if (!profilWin || !terminalWin) {
-              console.warn("[Boot] Auto-open failed on retry");
-            }
-          }, 200);
-          return;
-        }
+        // Position profil in left area (before widgets), terminal in right area
+        const profilX = Math.min(Math.max(16, iconsRight + 16), widgetsLeft - 600 - 16);
+        const terminalX = Math.max(profilX + 600, Math.min(bounds.w - 520 - 16, widgetsLeft - 520 - 16));
 
         const tryOpen = (attempt = 0) => {
-          if (attempt > 3) return;
+          if (attempt > 5) return;
+          const apps = env.apps || (typeof env.getApps === "function" ? env.getApps() : {});
+          if (!apps.profil || !apps.terminal) {
+            console.warn("[Boot] Apps not ready, attempt", attempt + 1);
+            setTimeout(() => tryOpen(attempt + 1), 200);
+            return;
+          }
           const profilWin = WM.open("profil", {
-            x: Math.max(16, iconsRight + 16),
+            x: profilX,
             y: 80,
             w: 590,
             h: 520,
             tab: "overview",
           });
           const terminalWin = WM.open("terminal", {
-            x: Math.min(bounds.w - 520 - 16, widgetsLeft - 520 - 16),
+            x: terminalX,
             y: 80,
             w: 520,
             h: 440,

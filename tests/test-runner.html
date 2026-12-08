@@ -47,21 +47,29 @@
       frame.src = "../index.html?t=" + Date.now();
       await new Promise((res) => (frame.onload = res));
       await new Promise((r) => setTimeout(r, 150)); // laisse le bootstrap finir
-      return frame.contentWindow;
+      const target = frame.contentWindow;
+      // Capture boot state immediately after load (auto-open should have happened)
+      const bootState = {
+        profil: target.document.querySelector('[data-window="profil"]')?.getBoundingClientRect().toJSON(),
+        terminal: target.document.querySelector('[data-window="terminal"]')?.getBoundingClientRect().toJSON(),
+        icons: target.document.querySelector('#icons')?.getBoundingClientRect().toJSON(),
+        widgets: target.document.querySelector('#widgets')?.getBoundingClientRect().toJSON(),
+      };
+      return { target, bootState };
     }
 
     async function main() {
       $("summary").textContent = "Exécution…";
-      const target = await loadApp();
+      const { target, bootState } = await loadApp();
 
       const maxBlock = Number(q.get("block") ?? 99);
-      const tdd = await runTddSuite({ target, maxBlock });
+      const tdd = await runTddSuite({ target, maxBlock, bootState });
       render($("tdd"), ["Bloc", "Test", "Statut", "Détail"],
         tdd.results.map((r) => Object.assign([r.block, r.name, r.status, r.detail], { statusIdx: 2 })));
 
       let monkey = { passed: true, results: [], errors: [], seed: null };
       if (q.get("monkey") !== "0") {
-        const app = await loadApp(); // DOM neuf pour le chaos
+        const { target: app } = await loadApp(); // DOM neuf pour le chaos
         monkey = await runMonkeySuite({
           target: app,
           seed: q.has("seed") ? Number(q.get("seed")) : undefined,
