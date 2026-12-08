@@ -1,10 +1,10 @@
 # MEMORY.md — Mémoire Globale du Projet
 
 ## État Actuel
-- **Dernier bloc validé :** Blocs 0 → 13 (portfolio + intégration CV + Contact/Mail)
+- **Dernier bloc validé :** Blocs 0 → 15 (portfolio + intégration CV + Contact/Mail + Jeux reconstruits)
 - **Prochain bloc :** — (maintenance / itérations visuelles)
 - **Architecture active :** modules ES (`js/core`, `js/ui`, `js/apps`) + composition root `js/main.js`.
-- **Vérification :** `npm test` → TDD **41/41**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
+- **Vérification :** `npm test` → TDD **69/69**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
 - **Déploiement :** GitHub Pages → https://chelmooz.github.io/ (dépôt public `chelmooz/chelmooz.github.io`, `main`, racine).
 
 ## Journal Incrémental des Blocs
@@ -69,3 +69,13 @@
    - *Fichiers :* `js/apps/breach.js`, `js/apps/{registry,terminal}.js`, `js/ui/{shell,windowManager,icons}.js`, `js/core/i18n.js`, `css/apps.css`, `tests/{tdd-suite,monkey}.js`, `AGENT.md`, `TODO_PROGRESS.md`.
    - *Contrats exposés :* `getBreachState()` → `{status, difficulty, score, timeRemaining, buffer, targets, completedTargets, selectedCell}` ; `applyOptions({})` ; hook `data-dock-app="breach"` ; terminal `breach` ; `WM.open("breach")`.
    - *Décisions & leçons :* remplacement au même slot du dock (8 apps) ; génération de matrice solvable avec validation de chemin (DFS backtracking) ; buffer alterné ligne/colonne ; 3 séquences cibles à réaliser dans l'ordre ; 3 niveaux de difficulté (EASY/NORMAL/HARD) tirés aléatoirement ; score persistant via storage avec fallback ; réutilisation AudioEngine existant ; isolation focus clavier prouvée par Monkey ; pas de dépendance runtime ; `snake.js`, clés i18n et icône `snake` supprimés.
+
+- **Bloc 15 — Reconstruction Breach Protocol & NetBypass (NETTECH / ctOS)**
+   - *Fichiers :* `js/apps/breach.js`, `js/apps/netBypass.js`, `css/games-rebuild.css`, `js/core/i18n.js`, `js/ui/shell.js`, `js/ui/windowManager.js`, `tests/{tdd-suite,monkey}.js`, `AGENT.md`, `TODO_PROGRESS.md`.
+   - *Contrats exposés :* `createBreachApp(env)` / `getBreachState()` / `createNetBypassApp(env)` / `getNetBypassState()` / `applyOptions({level})` ; hooks `data-dock-app="breach|netbypass"` ; terminal `breach` / `netbypass` ; `WM.open("breach"|"netbypass")`.
+   - *Décisions & leçons :*
+     - **Breach Protocol (NETTECH)** : matrice 5×5/6×6/7×7 selon difficulté ; 3 difficultés EASY/NORMAL/HARD avec paramètres distincts (taille, buffer, temps, séquences) ; navigation clavier complète (flèches, Entrée, Espace, Escape) ; focus visuel `.focused` sur cellules valides ; animations CSS `pulse-select` (sélection), `daemon-install` (validation) ; 3 difficultés paramétrées ; HUD NETTECH fidèle.
+     - **NetBypass (ctOS profiler)** : 3 missions LAN/DHCP, VLAN/ACL, DMZ/VPN ; topologie SVG interactive 960×470 ; navigation spatiale clavier (flèches) + focus `.focused` ; Échap pour pause/reprise ; TSSR réel : DHCP (bail IP simulé), VLAN (restrictions inter-VLAN via routeur L3), ACL (injection firewall), VPN (tunnel conditionne accès VLAN 30), TTL (expiration session 90/75/60s) ; feedback visuel `.visited` glow, `.active` liens cyan, `.selected` orange, `.focused` cyan.
+     - **VPN State Machine** : gestion complète du cycle de vie du tunnel — `inactive` → `negotiating` (1,5s) → `established` ; `vpnActive=false` pendant négociation, `true` seulement après établissement ; pause/reprise préserve le temps restant de négociation ; annulation propre du timeout à la fermeture, redémarrage, changement de niveau ; VLAN 30 inaccessible tant que tunnel non établi.
+     - Styles dans `css/games-rebuild.css` (NETTECH jaune/vert, ctOS cyan/bleu) + responsive <650px.
+     - Tests TDD 69/69 + Monkey 6/6 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.

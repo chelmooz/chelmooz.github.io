@@ -20,6 +20,7 @@ import { createWindowManager } from "./ui/windowManager.js";
 import { createShell } from "./ui/shell.js";
 import { createApps, DOCK_APPS } from "./apps/registry.js";
 import { getBreachState } from "./apps/breach.js";
+import { getNetBypassState } from "./apps/netBypass.js";
 
 export const VERSION = "1.0.0";
 
@@ -191,6 +192,7 @@ function boot() {
     wm: WM,
     apps,
     breach: { getState: getBreachState },
+    netbypass: { getState: getNetBypassState, api: apps.netbypass.api },
     getLang,
     getLangs: () => Object.keys(i18n.dicts),
     setLang: (l) => env.setLang(l),

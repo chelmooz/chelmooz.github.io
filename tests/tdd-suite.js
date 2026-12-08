@@ -831,3 +831,403 @@ test(14, "i18n : nouvelles clés desktop présentes (FR/EN)", async (ctx) => {
     if (fr === en) throw new Error(`FR and EN keys identical: ${key}`);
   }
 });
+
+/* ======================================================================
+ * BLOC 15 — Breach Protocol & NetBypass (reconstruction)
+ * ==================================================================== */
+
+test(15, "Breach Protocol : pause et reprise conservent l'état", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  
+  // Démarrer une partie
+  w.querySelector("#bp-start").click();
+  await wait(50);
+  let s = os.breach.getState();
+  expect(s.status).toBe("running");
+  expect(s.timeRemaining).toBeLessThanOrEqual(35);
+  expect(s.buffer.length).toBe(0);
+  expect(s.score).toBe(0);
+  const timeBeforePause = s.timeRemaining;
+  const scoreBeforePause = s.score;
+  
+  // Mettre en pause
+  w.querySelector("#bp-grid").focus();
+  w.querySelector("#bp-grid").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await wait(50);
+  s = os.breach.getState();
+  expect(s.status).toBe("paused");
+  expect(s.timeRemaining).toBe(timeBeforePause);
+  expect(s.score).toBe(scoreBeforePause);
+  expect(s.buffer.length).toBe(0);
+  
+  // Reprendre
+  w.querySelector("#bp-grid").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await wait(50);
+  s = os.breach.getState();
+  expect(s.status).toBe("running");
+  expect(s.timeRemaining).toBeLessThanOrEqual(timeBeforePause);
+  expect(s.score).toBe(scoreBeforePause);
+  expect(s.buffer.length).toBe(0);
+  
+  closeApp(ctx, "breach");
+});
+
+test(15, "Breach Protocol : difficulté EASY/NORMAL/HARD changent les paramètres", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  
+  // Par défaut NORMAL
+  let s = os.breach.getState();
+  expect(s.difficulty).toBe("NORMAL");
+  expect(s.timeRemaining).toBe(35);
+  
+  // Changer en EASY
+  const diffSelect = w.querySelector("#bp-difficulty");
+  diffSelect.value = "EASY";
+  diffSelect.dispatchEvent(new Event("change"));
+  await wait(50);
+  s = os.breach.getState();
+  expect(s.difficulty).toBe("EASY");
+  expect(s.timeRemaining).toBe(45);
+  
+  // Changer en HARD
+  diffSelect.value = "HARD";
+  diffSelect.dispatchEvent(new Event("change"));
+  await wait(50);
+  s = os.breach.getState();
+  expect(s.difficulty).toBe("HARD");
+  expect(s.timeRemaining).toBe(25);
+  
+  closeApp(ctx, "breach");
+});
+
+test(15, "NetBypass : mission 3 VPN — accès VPN-GW puis tunnel", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  // Changer niveau 3 (DMZ/VPN)
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  // Vérifier état initial VPN inactif
+  let s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(false);
+  expect(s.vpnPhase).toBe("inactive");
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  // Cliquer sur le bouton de démarrage
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  // Naviguer vers VPN-GW via AP-ROGUE (chemin: 0 -> 1 -> 2)
+  os.apps.netbypass.api.selectCell(1); // AP-ROGUE
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2); // VPN-GW
+  await wait(50);
+  
+  // Le tunnel devrait être en négociation
+  s = os.netbypass.getState();
+  expect(s.vpnPhase).toBe("negotiating");
+  
+  // Attendre l'établissement du tunnel
+  await wait(2000);
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vpnPhase).toBe("established");
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : pause/reprise via Échap", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  // Démarrer
+  w.querySelector("#nb-overlay button").click();
+  await wait(50);
+  let s = os.netbypass.getState();
+  expect(s.status).toBe("running");
+  
+  // Pause via touche Échap sur le document
+  ctx.win.document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(100);
+  s = os.netbypass.getState();
+  expect(s.status).toBe("paused");
+  
+  // Reprise via touche Échap
+  ctx.win.document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(100);
+  s = os.netbypass.getState();
+  expect(s.status).toBe("running");
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : accès VLAN 30 refusé sans VPN, autorisé avec", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  // Niveau 3 DMZ/VPN
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  // Démarrer
+  w.querySelector("#nb-overlay button").click();
+  await wait(50);
+  
+  // Tenter d'accéder à SRV-DATA (VLAN 30) sans VPN - devrait être bloqué
+  // Vérifier que vlanAccess[30] est false initialement
+  let s = os.netbypass.getState();
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  // Établir le tunnel via VPN-GW (chemin: 0 -> 1 -> 2)
+  os.apps.netbypass.api.selectCell(1); // AP-ROGUE
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2); // VPN-GW
+  await wait(2000);
+  
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : VPN inactif pendant la négociation", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  // Naviguer vers VPN-GW
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  await wait(50);
+  
+  // Pendant la négociation : vpnActive=false, phase=negotiating
+  let s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(false);
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : VPN actif uniquement après établissement", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  await wait(2000);
+  
+  const s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vpnPhase).toBe("established");
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : VLAN 30 inaccessible pendant la négociation", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  await wait(50);
+  
+  // Pendant la négociation, VLAN 30 inaccessible
+  let s = os.netbypass.getState();
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  // Attendre la fin de la négociation
+  await wait(2000);
+  s = os.netbypass.getState();
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : timeout VPN annulé lors de la fermeture", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  
+  // Fermer la fenêtre pendant la négociation
+  closeApp(ctx, "netbypass");
+  
+  // Réouvrir et vérifier que le tunnel n'est pas établi
+  const w2 = await openApp(ctx, "netbypass");
+  const levelSelect2 = w2.querySelector("#nb-level-select");
+  levelSelect2.value = "2";
+  levelSelect2.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  const s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(false);
+  expect(s.vpnPhase).toBe("inactive");
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : timeout VPN annulé lors du redémarrage", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  
+  // Redémarrer la partie pendant la négociation
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  const s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(false);
+  expect(s.vpnPhase).toBe("inactive");
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : pause pendant la négociation", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2);
+  await wait(50);
+  
+  // Mettre en pause pendant la négociation
+  os.apps.netbypass.api.pause();
+  await wait(50);
+  
+  let s = os.netbypass.getState();
+  expect(s.status).toBe("paused");
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vpnActive).toBe(false);
+  
+  // Attendre plus que le timeout de négociation
+  await wait(2000);
+  
+  // Le tunnel ne doit pas s'être établi pendant la pause
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(false);
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  // Reprendre et attendre la fin de la négociation
+  os.apps.netbypass.api.resume();
+  await wait(2000);
+  
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vpnPhase).toBe("established");
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "Breach Protocol : non-régression pause/reprise", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  
+  // Démarrer une partie
+  w.querySelector("#bp-start").click();
+  await wait(50);
+  
+  // Faire quelques sélections
+  const grid = w.querySelector("#bp-grid");
+  const cell0 = grid.querySelector('[data-row="0"][data-col="1"]');
+  if (cell0) cell0.click();
+  await wait(50);
+  
+  const cell1 = grid.querySelector('[data-row="1"][data-col="1"]');
+  if (cell1) cell1.click();
+  await wait(50);
+  
+  // Mettre en pause
+  grid.focus();
+  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await wait(50);
+  
+  let s = os.breach.getState();
+  expect(s.status).toBe("paused");
+  const timePaused = s.timeRemaining;
+  const scorePaused = s.score;
+  const bufferPaused = [...s.buffer];
+  
+  // Reprendre
+  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await wait(50);
+  
+  const s2 = os.breach.getState();
+  expect(s2.status).toBe("running");
+  expect(s2.timeRemaining).toBe(timePaused);
+  expect(s2.score).toBe(scorePaused);
+  expect(s2.buffer).toEqual(bufferPaused);
+  expect(s2.targets.map(t => t.completed)).toEqual(s.targets.map(t => t.completed));
+  
+  closeApp(ctx, "breach");
+});
