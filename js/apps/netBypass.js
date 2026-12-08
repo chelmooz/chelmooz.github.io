@@ -70,18 +70,28 @@ export function createNetBypassApp(env){
         status = "running"; 
         stop(); 
         // Resume VPN negotiation timer if it was paused during negotiation
-        if (state.vpnPhase === "negotiating" && vpnNegotiationRemaining > 0) {
-          vpnNegotiationStartTime = Date.now();
-          vpnNegotiationTimeout = setTimeout(() => {
-            if (status === "running" && state.vpnPhase === "negotiating") {
-              state.vpnActive = true;
-              state.vpnPhase = "established";
-              state.vlanAccess[30] = true;
-              sync();
-              paintHud();
-              Audio?.sfx?.("success");
-            }
-          }, vpnNegotiationRemaining);
+        if (state.vpnPhase === "negotiating") {
+          if (vpnNegotiationRemaining > 0) {
+            vpnNegotiationStartTime = Date.now();
+            vpnNegotiationTimeout = setTimeout(() => {
+              if (status === "running" && state.vpnPhase === "negotiating") {
+                state.vpnActive = true;
+                state.vpnPhase = "established";
+                state.vlanAccess[30] = true;
+                sync();
+                paintHud();
+                Audio?.sfx?.("success");
+              }
+            }, vpnNegotiationRemaining);
+          } else {
+            // If remaining time <= 0, establish tunnel immediately
+            state.vpnActive = true;
+            state.vpnPhase = "established";
+            state.vlanAccess[30] = true;
+            sync();
+            paintHud();
+            Audio?.sfx?.("success");
+          }
         }
         timer = setInterval(() => { seconds--; sync(); paintHud(); if (seconds <= 0) finish(false); }, 1000); 
         sync(); 

@@ -1231,3 +1231,146 @@ test(15, "Breach Protocol : non-régression pause/reprise", async (ctx) => {
   
   closeApp(ctx, "breach");
 });
+
+test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  // Niveau 3 DMZ/VPN
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  // Démarrer
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  // 1. FIELD-KIT (index 0) est déjà visité
+  // 2. Aller vers AP-ROGUE (index 1) - VLAN 50
+  os.apps.netbypass.api.selectCell(1);
+  await wait(50);
+  let s = os.netbypass.getState();
+  expect(s.visited).toContain(1);
+  expect(s.vlanAccess[50]).toBe(true);
+  
+  // 3. Aller vers VPN-GW (index 2) - VLAN 50, déclenche négociation VPN
+  os.apps.netbypass.api.selectCell(2);
+  await wait(50);
+  s = os.netbypass.getState();
+  expect(s.visited).toContain(2);
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vpnActive).toBe(false);
+  expect(s.vlanAccess[30]).toBe(false);
+  
+  // 4. Tenter d'aller vers FW-DMZ (index 3) - VLAN 30, sans VPN -> REFUSÉ
+  // Vérifier que canTraverse bloque
+  try {
+    os.apps.netbypass.api.selectCell(3);
+    await wait(50);
+    s = os.netbypass.getState();
+    // Ne doit pas avoir pu visiter le nœud 3
+    expect(s.visited).not.toContain(3);
+  } catch (e) {
+    // Attendu : navigation bloquée
+  }
+  
+  // Attendre la fin de la négociation VPN
+  await wait(2000);
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vpnPhase).toBe("established");
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  // 5. Maintenant aller vers FW-DMZ (index 3) - VLAN 30, VPN actif -> AUTORISÉ
+  os.apps.netbypass.api.selectCell(3);
+  await wait(50);
+  s = os.netbypass.getState();
+  expect(s.visited).toContain(3);
+  
+  // 6. FW-DMZ est un firewall, doit être déverrouillé via ACL
+  // Vérifier que le panneau d'action affiche l'ACL
+  const actionPanel = w.querySelector("#nb-action");
+  expect(actionPanel.innerHTML).toContain("ACL ACTIVE");
+  
+  // Déverrouiller le firewall
+  const unlockBtn = w.querySelector("#nb-unlock");
+  expect(!!unlockBtn).toBe(true);
+  unlockBtn.click();
+  await wait(50);
+  
+  s = os.netbypass.getState();
+  expect(s.unlocked).toContain(3);
+  
+  // 6. Aller vers BASTION (index 4) - VLAN 30
+  os.apps.netbypass.api.selectCell(4);
+  await wait(50);
+  s = os.netbypass.getState();
+  expect(s.visited).toContain(4);
+  
+  // 7. Aller vers SRV-DATA (index 5) - VLAN 30, GOAL
+  os.apps.netbypass.api.selectCell(5);
+  await wait(50);
+  s = os.netbypass.getState();
+  expect(s.visited).toContain(5);
+  
+  // Vérifier que la mission est gagnée (goal atteint)
+  s = os.netbypass.getState();
+  expect(s.status).toBe("won");
+  
+  closeApp(ctx, "netbypass");
+});
+
+test(15, "NetBypass : reprise avec vpnNegotiationRemaining <= 0", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "netbypass");
+  
+  // Niveau 3 DMZ/VPN
+  const levelSelect = w.querySelector("#nb-level-select");
+  levelSelect.value = "2";
+  levelSelect.dispatchEvent(new Event("change"));
+  await wait(100);
+  
+  // Démarrer
+  w.querySelector("#nb-overlay button").click();
+  await wait(100);
+  
+  // Naviguer vers VPN-GW via AP-ROGUE (chemin: 0 -> 1 -> 2)
+  os.apps.netbypass.api.selectCell(1); // AP-ROGUE
+  await wait(50);
+  os.apps.netbypass.api.selectCell(2); // VPN-GW
+  await wait(50);
+  
+  // Le tunnel devrait être en négociation
+  let s = os.netbypass.getState();
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vpnActive).toBe(false);
+  
+  // Mettre en pause AVANT la fin de la négociation
+  os.apps.netbypass.api.pause();
+  await wait(50);
+  
+  // Attendre que le timeout soit presque écoulé
+  await wait(1600);
+  
+  // Mettre en pause
+  os.apps.netbypass.api.pause();
+  await wait(50);
+  
+  let s = os.netbypass.getState();
+  expect(s.status).toBe("paused");
+  expect(s.vpnPhase).toBe("negotiating");
+  expect(s.vpnActive).toBe(false);
+  
+  // Reprendre - le temps restant devrait être <= 0
+  os.apps.netbypass.api.resume();
+  await wait(100);
+  
+  // Le tunnel devrait être établi immédiatement car le temps restant <= 0
+  s = os.netbypass.getState();
+  expect(s.vpnActive).toBe(true);
+  expect(s.vpnPhase).toBe("established");
+  expect(s.vlanAccess[30]).toBe(true);
+  
+  closeApp(ctx, "netbypass");
+});

@@ -93,7 +93,21 @@ export function createSnakeApp(env) {
       function step() {
         dir = nextDir;
         const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
-        if (head.x < 0 || head.y < 0 || head.x >= N || head.y >= N || snake.some((s) => s.x === head.x && s.y === head.y)) {
+        // Check wall collision
+        if (head.x < 0 || head.y < 0 || head.x >= N || head.y >= N) {
+          gameOver();
+          return;
+        }
+        // Check self-collision (allow moving into tail position since tail moves)
+        const tail = snake[snake.length - 1];
+        const willEat = head.x === food.x && head.y === food.y;
+        const newTail = willEat ? null : snake[snake.length - 1];
+        // Check self-collision, but allow moving into tail's position if tail will move
+        const hitsSelf = snake.some((s, i) => {
+          if (!willEat && i === snake.length - 1) return false; // tail moves away
+          return s.x === head.x && s.y === head.y;
+        });
+        if (hitsSelf) {
           gameOver();
           return;
         }
