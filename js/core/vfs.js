@@ -21,8 +21,10 @@ export function normalizePath(input) {
 function dir(name) {
   return { type: "dir", name, children: {} };
 }
-function file(name, content) {
-  return { type: "file", name, content };
+function file(name, content, meta) {
+  const node = { type: "file", name, content };
+  if (meta && typeof meta === "object") node.meta = meta;
+  return node;
 }
 
 const README = "# chelmooz — Web-OS\n\nPortfolio interactif : **Cybersécurité → Développement Agentique → AI Engineering**.\n\n- GitHub : https://github.com/chelmooz\n- Projets : `~/Documents/projets/`\n- Images : `~/Pictures/`\n\n> Ingénierie IA locale, pipelines RAG, systèmes multi-agents, optimisation matérielle & systèmes Linux.\n\n## Commandes\n\nTape `help` dans le Terminal pour explorer le système.\n";
@@ -34,6 +36,11 @@ export function createVFS(repos = []) {
   const pictures = dir("Pictures");
   root.children.Documents = documents;
   documents.children.projets = projets;
+  documents.children["CV_Michel_Husson.pdf"] = file(
+    "CV_Michel_Husson.pdf",
+    "CV Michel Husson — document PDF.\nTéléchargement : assets/CV_Michel_Husson_nov_26.pdf",
+    { kind: "pdf", url: "assets/CV_Michel_Husson_nov_26.pdf" }
+  );
   root.children.Pictures = pictures;
   root.children["readme.md"] = file("readme.md", README);
 

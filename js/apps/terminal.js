@@ -21,7 +21,7 @@ export function createTerminalApp(env) {
       let hIdx = -1;
       let matrixRaf = null;
       let matrixTimer = null;
-      const CMDS = ["help", "ls", "cd", "pwd", "cat", "clear", "whoami", "neofetch", "projects", "open", "links", "music", "snake", "matrix", "echo", "date", "theme", "lang", "about"];
+      const CMDS = ["help", "ls", "cd", "pwd", "cat", "clear", "whoami", "neofetch", "projects", "cv", "open", "mail", "contact", "links", "music", "snake", "matrix", "echo", "date", "theme", "lang", "about"];
 
       function print(html, cls) {
         const d = el("div", { class: "ln " + (cls || "") }, html);
@@ -35,7 +35,7 @@ export function createTerminalApp(env) {
       line(t("welcome") + " — " + t("typeHelp"), "info");
       line("");
 
-      const QUICK = ["help", "neofetch", "projects", "ls", "links", "music", "snake", "matrix"];
+      const QUICK = ["help", "cv", "mail", "neofetch", "projects", "ls", "links", "music", "snake", "matrix"];
       quick.innerHTML = QUICK.map((c) => '<button data-c="' + c + '">' + c + "</button>").join("");
       $$("button", quick).forEach((b) =>
         b.addEventListener("click", () => {
@@ -105,13 +105,26 @@ export function createTerminalApp(env) {
           case "projects":
             print(REPOS.map((r) => '<span class="info">' + esc(r.name) + '</span> <span class="dim">[' + esc(r.lang) + "]</span> ★" + r.stars + " — " + esc(r.desc)).join("\n"));
             break;
+          case "cv": {
+            const f = VFS.resolve("~/Documents/CV_Michel_Husson.pdf");
+            const url = f && f.meta && f.meta.url ? f.meta.url : "assets/CV_Michel_Husson_nov_26.pdf";
+            WM.open("profil", { tab: "cv", view: "pdf" });
+            print('<span class="info">CV Michel Husson</span> → <span class="cmd">' + esc(url) + "</span>");
+            line("→ profil · onglet CV (PDF)", "ok");
+            break;
+          }
+          case "mail":
+          case "contact":
+            WM.open("contact");
+            line("→ contact", "ok");
+            break;
           case "open": {
-            const map = { profil: "profil", profile: "profil", documents: "explorer", files: "explorer", explorer: "explorer", terminal: "terminal", music: "music", notes: "notes", snake: "snake", settings: "settings", links: "links" };
+            const map = { profil: "profil", profile: "profil", documents: "explorer", files: "explorer", explorer: "explorer", terminal: "terminal", music: "music", contact: "contact", mail: "contact", snake: "snake", settings: "settings", links: "links" };
             const a = map[arg.toLowerCase()];
             if (a) {
               WM.open(a);
               line("→ " + a, "ok");
-            } else line("open: app inconnue '" + esc(arg) + "' (profil, documents, terminal, music, notes, snake, settings, links)", "err");
+            } else line("open: app inconnue '" + esc(arg) + "' (profil, documents, terminal, music, contact, mail, snake, settings, links)", "err");
             break;
           }
           case "links":

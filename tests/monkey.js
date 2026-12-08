@@ -19,7 +19,7 @@
  *   [data-dock-app] [data-topbar-action] [data-desktop-icon]  → déclencheurs UI
  *   [data-window="<app>"]                                       → une fenêtre par app
  *   [data-terminal-input] [data-terminal-output]                → terminal kash
- *   [data-notes-textarea] [data-notes-clear]                    → notes
+ *   [data-contact-message] [data-contact-clear] [data-contact-share-send] → contact
  *   window.__OS__.snake.getState() → { direction, score, paused }  (direction = direction demandée, mise à jour dès la touche)
  */
 
@@ -113,6 +113,14 @@ export async function runMonkeySuite(options = {}) {
     await scenario("Dock & Topbar Click Spam", async () => {
       const triggers = $$("[data-dock-app], [data-topbar-action], [data-desktop-icon]");
       if (!triggers.length) return { skip: true, detail: "aucun déclencheur (Bloc 3 non construit)" };
+      const nodesInitial = $$("*").length;
+      // Warm-up : monter chaque fenêtre une fois. Cette croissance initiale est attendue,
+      // seules les interactions suivantes révèlent une vraie fuite DOM.
+      for (const trigger of triggers) {
+        trigger.click();
+        await sleep(8);
+      }
+      await sleep(80);
       const nodesBefore = $$("*").length;
       for (let i = 0; i < opts.iterations; i++) {
         const el = pick(triggers);
@@ -135,8 +143,8 @@ export async function runMonkeySuite(options = {}) {
         detail: dupes.length
           ? `fenêtres dupliquées : ${[...new Set(dupes)].join(", ")}`
           : leak
-            ? `fuite DOM probable : ${nodesBefore} → ${nodesAfter} nœuds`
-            : `${opts.iterations} interactions, ${nodesBefore} → ${nodesAfter} nœuds, 0 doublon`,
+            ? `fuite DOM probable : ${nodesBefore} → ${nodesAfter} nœuds après warm-up (${nodesInitial} au départ)`
+            : `${opts.iterations} interactions, ${nodesBefore} → ${nodesAfter} nœuds après warm-up (${nodesInitial} au départ), 0 doublon`,
       };
     });
 
@@ -170,25 +178,90 @@ export async function runMonkeySuite(options = {}) {
       };
     });
 
-    // --- 3. Notes : saisie massive, persistance, effacement ---
-    await scenario("Notes 10k Chars Stress", async () => {
-      const area = $("[data-notes-textarea]");
-      if (!area) return { skip: true, detail: "notes absentes (Bloc 9 non construit)" };
+    // --- 3. Contact : saisie massive, brouillon, onglets, email invalide sans mailto externe ---
+    await scenario("Contact 10k Chars Stress", async () => {
+      const os = win.__OS__;
+      if (!os?.wm) return { skip: true, detail: "Window Manager absent" };
+      os.wm.open("contact");
+      await sleep(Math.max(opts.delayMs, 120));
+      const area = $("[data-contact-message]");
+      if (!area) return { skip: true, detail: "contact absent (Bloc 13 non construit)" };
+      const shareTab = $('[data-contact-tab="share"]');
+      const writeTab = $('[data-contact-tab="write"]');
+      if (shareTab) shareTab.click();
+      await sleep(opts.delayMs);
+      const sharePanel = $('[data-contact-panel="share"]');
+      const shareVisible = !!sharePanel && !sharePanel.classList.contains("hidden");
+      if (writeTab) writeTab.click();
+      await sleep(opts.delayMs);
+      const writePanel = $('[data-contact-panel="write"]');
+      const writeVisible = !!writePanel && !writePanel.classList.contains("hidden");
+
+      const payload = "X".repeat(10000) + "<script>window.__XSS_TRIGGERED__=true</script>";
       area.focus();
-      area.value = "X".repeat(10000);
+      area.value = payload;
       area.dispatchEvent(new win.Event("input", { bubbles: true }));
-      await sleep(Math.max(opts.delayMs, 400)); // laisse passer un éventuel debounce d'autosave
-      const kept = area.value.length === 10000;
-      const clear = $("[data-notes-clear]");
+      await sleep(Math.max(opts.delayMs, 400));
+      const kept = area.value === payload;
+      const saved = os.storage.get("contactDraft", "") === payload;
+      const counter = ($("[data-contact-count]")?.textContent || "").trim().length > 0;
+
+      const to = $("[data-contact-to]");
+      const shareSend = $("[data-contact-share-send]");
+      const origOpen = win.open;
+      let external = 0;
+      let invalidBlocked = true;
+      win.open = () => {
+        external += 1;
+        return null;
+      };
+      try {
+        if (shareTab) shareTab.click();
+        await sleep(opts.delayMs);
+        if (to && shareSend) {
+          to.value = "not-an-email";
+          to.dispatchEvent(new win.Event("input", { bubbles: true }));
+          shareSend.click();
+          await sleep(opts.delayMs);
+          invalidBlocked = external === 0 && to.getAttribute("aria-invalid") === "true";
+        }
+      } finally {
+        win.open = origOpen;
+      }
+
+      if (writeTab) writeTab.click();
+      await sleep(opts.delayMs);
+      const clear = $("[data-contact-clear]");
       let cleared = true;
       if (clear) {
         clear.click();
         await sleep(opts.delayMs);
         cleared = area.value.length === 0;
       }
+      const injected = $$('[data-window="contact"] script').length === 0;
+      const pass = kept && saved && counter && shareVisible && writeVisible && invalidBlocked && cleared && injected && win.__XSS_TRIGGERED__ === false;
+      try {
+        os.wm.close("contact");
+      } catch {
+        /* noop */
+      }
       return {
-        pass: kept && cleared,
-        detail: !kept ? "texte tronqué ou perdu" : !cleared ? "le bouton corbeille n'efface pas" : "saisie 10k conservée puis effacée",
+        pass,
+        detail: !kept
+          ? "texte tronqué ou perdu"
+          : !saved
+            ? "brouillon non persisté"
+            : !counter
+              ? "compteur absent"
+              : !shareVisible || !writeVisible
+                ? "onglets non fonctionnels"
+                : !invalidBlocked
+                  ? "email invalide a déclenché un mailto ou aria-invalid absent"
+                  : !cleared
+                    ? "bouton effacer inopérant"
+                    : !injected
+                      ? "script injecté"
+                      : "10k conservés, brouillon, onglets, email invalide bloqué, effacement OK",
       };
     });
 

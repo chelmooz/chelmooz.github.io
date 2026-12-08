@@ -1,9 +1,9 @@
 # chelmooz-os-portfolio
 
 Portfolio interactif de type Web-OS (HTML/CSS/JS vanilla) pour https://github.com/chelmooz.
-Construit bloc par bloc (0 → 11) avec TDD + Monkey Testing. Voir `AGENT.md` (règles), `MEMORY.md` (état), `TODO_PROGRESS.md` (avancement).
+Construit bloc par bloc (0 → 13) avec TDD + Monkey Testing. Voir `AGENT.md` (règles), `MEMORY.md` (état), `TODO_PROGRESS.md` (avancement).
 
-**Live :** https://chelmooz.github.io/ · **Statut :** blocs 0 → 11 livrés · `npm test` → TDD 29/29, Monkey 6/6, 0 erreur runtime.
+**Live :** https://chelmooz.github.io/ · **Statut :** blocs 0 → 13 livrés · `npm test` → TDD 41/41, Monkey 6/6, 0 erreur runtime.
 
 ## Démarrage rapide
 ```bash

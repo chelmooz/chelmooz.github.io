@@ -3,7 +3,7 @@
  * Source des fiches projets : VFS (alimenté par le loader GitHub, fallback 7 dépôts).
  */
 export function createExplorerApp(env) {
-  const { $, $$, esc, t, icon, Audio, REPOS, VFS, repoColor } = env;
+  const { $, $$, esc, t, icon, Audio, WM, REPOS, VFS, repoColor } = env;
 
   function mdToHtml(md) {
     if (!md) return "";
@@ -118,7 +118,7 @@ export function createExplorerApp(env) {
             entries
               .map(
                 (e) =>
-                  '<div class="filecard" data-n="' + esc(e.name) + '"><div class="fc-top"><div class="fc-ic" style="background:linear-gradient(135deg,#7c6cff,#22d3ee)">' + icon(e.type === "dir" ? "folder" : "file") + "</div><div><b>" + esc(e.name) + '</b><span class="lang">' + (e.type === "dir" ? t("dir") : t("file")) + "</span></div></div></div>"
+                  '<div class="filecard" data-n="' + esc(e.name) + '"><div class="fc-top"><div class="fc-ic" style="background:linear-gradient(135deg,#7c6cff,#22d3ee)">' + icon(e.type === "dir" ? "folder" : "file") + "</div><div><b>" + esc(e.name) + '</b><span class="lang">' + (e.type === "dir" ? t("dir") : e.meta && e.meta.kind === "pdf" ? "PDF" : t("file")) + "</span></div></div></div>"
               )
               .join("") +
             "</div>";
@@ -127,6 +127,7 @@ export function createExplorerApp(env) {
               const n = c.dataset.n;
               if (n === "projets") { view = "projects"; render(); }
               else if (n === "readme.md") { view = "readme"; render(); }
+              else if (n === "CV_Michel_Husson.pdf") WM.open("profil", { tab: "cv", view: "pdf" });
             })
           );
         }

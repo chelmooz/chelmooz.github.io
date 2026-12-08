@@ -20,11 +20,15 @@
   - Preuve : `js/apps/terminal.js` : `data-terminal-input/output`, `help` OK, XSS `<script>` inerte (TDD B7 + Monkey)
 - [x] **Bloc 8** : Lecteur Audio façon Winamp (`Music`) synchronisé avec Topbar, Widget et GLSL
   - Preuve : `js/core/audioEngine.js` (5 pistes génératives Web Audio) + `js/apps/music.js` · TDD B8 vert
-- [x] **Bloc 9** : Éditeur `Notes` (`localStorage`, export `.txt`, compteur mots/caractères)
-  - Preuve : `js/apps/notes.js` : autosave 400 ms, corbeille + Annuler, export blob · TDD B9 + Monkey 10k
+- [x] **Bloc 9** : Éditeur `Notes` (`localStorage`, export `.txt`, compteur mots/caractères) — remplacé par `Contact / Mail` au Bloc 13
+  - Preuve historique : `js/apps/notes.js` : autosave 400 ms, corbeille + Annuler, export blob · TDD B9 + Monkey 10k
 - [x] **Bloc 10** : Jeu `Snake` (`<canvas>`, `SCORE`/`BEST`, isolation stricte du focus clavier)
   - Preuve : `js/apps/snake.js` + `getSnakeState()` · TDD B10 · Monkey focus isolation vert
 - [x] **Bloc 11** : `Réglages` (thèmes, langue, perf, animations, sons UI) + `Liens` + Audit final complet
   - Preuve : `js/apps/{settings,links}.js`, `window.__OS__` unifié, `npm test` → TDD 29/29, Monkey 6/6, 0 erreur runtime (seeds 7, 132141718, 1907854751)
+- [x] **Bloc 12** : Intégration CV PDF + Profil 3 onglets (`Aperçu` / `CV` / `Stack & Méthode`), VFS Documents, commande terminal `cv`, options génériques `WM.open(appId, opts)`
+   - Preuve : `assets/CV_Michel_Husson_nov_26.pdf` (89 774 octets) ; VFS `~/Documents/CV_Michel_Husson.pdf` (`meta.kind=pdf`) ; clic Explorateur → Profil onglet CV mode PDF ; `WM.open("profil",{tab:"cv",view:"pdf"})` ; parité i18n FR/EN ; téléphone absent du DOM ; `npm test` → TDD 37/37, Monkey 6/6, 0 erreur runtime
 - [x] **Déploiement** : GitHub Pages (dépôt public `chelmooz/chelmooz.github.io`, branche `main`, `/ (root)`, `.nojekyll`)
-  - Preuve : https://chelmooz.github.io/ — HTTP 200, `window.__OS__.ready === true`, version 1.0.0, 12 blocs, 8 apps au dock, GitHub API `api`, WebGL `webgl`, 0 erreur console
+   - Preuve : https://chelmooz.github.io/ — HTTP 200, `window.__OS__.ready === true`, version 1.0.0, 12 blocs, 8 apps au dock, GitHub API `api`, WebGL `webgl`, 0 erreur console
+- [x] **Bloc 13** : Remplacement de `Notes` par `Contact / Mail` (2 onglets ARIA, brouillon `contactDraft`, partage du dossier avec CC, `buildMailtoUrl` pur et sécurisé)
+   - Preuve : `js/apps/contact.js` (`buildMailtoUrl`, validation emails, anti-CRLF, body ≤ 1800 + `…`) ; dock/registry `contact` ; terminal `mail`/`contact` ; i18n FR/EN ; `notes.js` supprimé ; TDD B13 5 tests ; `npm test` → TDD 41/41, Monkey 6/6, 0 erreur runtime (seed 1613231762)

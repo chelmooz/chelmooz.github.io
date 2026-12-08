@@ -21,8 +21,9 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/
 
 const server = http.createServer(async (req, res) => {
   try {
-    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
-    const file = join(ROOT, path.endsWith("/") ? path + "index.html" : path);
+    const rawPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const path = normalize(rawPath).replace(/^(\.\.[/\\])+/, "");
+    const file = join(ROOT, rawPath.endsWith("/") ? path + "index.html" : path);
     if (!file.startsWith(ROOT)) throw new Error("hors racine");
     const body = await readFile(file);
     res.writeHead(200, { "Content-Type": MIME[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" });

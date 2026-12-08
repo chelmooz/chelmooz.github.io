@@ -170,10 +170,18 @@ test(0, "harnais : le Monkey signale SKIP (et non PASS) sur un DOM vide", async 
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function openApp(ctx, id) {
-  ctx.win.__OS__.wm.open(id);
+async function openApp(ctx, id, opts) {
+  ctx.win.__OS__.wm.open(id, opts);
   await wait(90);
   return ctx.doc.querySelector(`[data-window="${id}"]`);
+}
+function flattenKeys(obj, prefix = "", out = []) {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? prefix + "." + k : k;
+    if (v && typeof v === "object") flattenKeys(v, key, out);
+    else out.push(key);
+  }
+  return out;
 }
 function closeApp(ctx, id) {
   try {
@@ -302,20 +310,6 @@ test(8, "Music : 5 pistes génératives et lecture synchronisée", async (ctx) =
   closeApp(ctx, "music");
 });
 
-test(9, "Notes : autosave et effacement", async (ctx) => {
-  const os = ctx.win.__OS__;
-  const w = await openApp(ctx, "notes");
-  const area = w.querySelector("[data-notes-textarea]");
-  area.value = "Z".repeat(50);
-  area.dispatchEvent(new ctx.win.Event("input", { bubbles: true }));
-  await wait(500);
-  expect(os.storage.get("notes", "")).toBe("Z".repeat(50));
-  w.querySelector("[data-notes-clear]").click();
-  await wait(20);
-  expect(area.value.length).toBe(0);
-  closeApp(ctx, "notes");
-});
-
 test(10, "Snake : état exposé et démarrage", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "snake");
@@ -350,4 +344,249 @@ test(11, "Liens : 7 dépôts + audit global", async (ctx) => {
   expect(os.blocks.includes(0)).toBe(true);
   expect(os.blocks.includes(11)).toBe(true);
   expect(typeof os.ready).toBe("boolean");
+});
+
+/* ======================================================================
+ * BLOC 12 — Intégration CV & options génériques du Window Manager
+ * ==================================================================== */
+
+test(11, "i18n : parité stricte des clés FR/EN", async (ctx) => {
+  const { dicts } = ctx.win.__OS__.i18n;
+  const fr = flattenKeys(dicts.fr).sort();
+  const en = flattenKeys(dicts.en).sort();
+  expect(en).toEqual(fr);
+});
+
+test(1, "VFS : CV PDF exposé dans Documents", async (ctx) => {
+  expect(await ctx.exists("assets/CV_Michel_Husson_nov_26.pdf")).toBe(true);
+  const vfs = ctx.win.__OS__.vfs;
+  const f = vfs.resolve("~/Documents/CV_Michel_Husson.pdf");
+  expect(!!f).toBe(true);
+  expect(f.type).toBe("file");
+  expect(f.meta.kind).toBe("pdf");
+  expect(f.meta.url).toBe("assets/CV_Michel_Husson_nov_26.pdf");
+  expect(vfs.list("~/Documents").some((e) => e.name === "CV_Michel_Husson.pdf")).toBe(true);
+});
+
+test(3, "Window Manager : options génériques {w,h,tab,view}", async (ctx) => {
+  const rec = ctx.win.__OS__.wm.open("profil", { w: 590, h: 520, tab: "cv", view: "pdf" });
+  await wait(120);
+  const w = rec && rec.el;
+  expect(!!w).toBe(true);
+  expect(w.style.width.endsWith("px")).toBe(true);
+  expect(parseInt(w.style.width, 10)).toBeGreaterThan(0);
+  expect(parseInt(w.style.height, 10)).toBeGreaterThan(0);
+  expect(w.querySelector('[data-tab="cv"]').getAttribute("aria-selected")).toBe("true");
+  expect(!!w.querySelector(".pf-pdf-frame")).toBe(true);
+  ctx.win.__OS__.wm.open("profil", { tab: "overview" });
+  await wait(40);
+  expect(w.querySelector('[data-tab="overview"]').getAttribute("aria-selected")).toBe("true");
+  expect(ctx.doc.querySelectorAll('[data-window="profil"]').length).toBe(1);
+  closeApp(ctx, "profil");
+});
+
+test(5, "Profil : 3 onglets ARIA et bascule PDF", async (ctx) => {
+  const w = await openApp(ctx, "profil");
+  expect(w.querySelectorAll('[role="tab"]').length).toBe(3);
+  expect(w.querySelectorAll('[role="tabpanel"]').length).toBe(3);
+  const cv = w.querySelector('[data-tab="cv"]');
+  cv.click();
+  await wait(30);
+  expect(cv.getAttribute("aria-selected")).toBe("true");
+  expect(w.querySelector('[data-panel="cv"]').classList.contains("hidden")).toBe(false);
+  expect(w.querySelector('[data-panel="overview"]').classList.contains("hidden")).toBe(true);
+  const pdf = w.querySelector('[data-cv-view="pdf"]');
+  expect(!!pdf).toBe(true);
+  pdf.click();
+  await wait(30);
+  const frame = w.querySelector(".pf-pdf-frame");
+  expect(!!frame).toBe(true);
+  expect(frame.getAttribute("src")).toBe("assets/CV_Michel_Husson_nov_26.pdf");
+  expect(frame.getAttribute("title").length).toBeGreaterThan(0);
+  w.querySelector('[data-cv-view="interactive"]').click();
+  await wait(30);
+  expect(!!w.querySelector(".pf-pdf-frame")).toBe(false);
+  closeApp(ctx, "profil");
+});
+
+test(5, "Profil : téléchargement CV, email et aucun téléphone", async (ctx) => {
+  const w = await openApp(ctx, "profil");
+  const dl = w.querySelector('a[download][href="assets/CV_Michel_Husson_nov_26.pdf"]');
+  expect(!!dl).toBe(true);
+  expect(!!w.querySelector("[data-pf-copy-email]")).toBe(true);
+  expect(w.textContent).toContain("chelmooz@gmail.com");
+  expect(/tel:/.test(w.innerHTML)).toBe(false);
+  expect(/mailto:/.test(w.innerHTML)).toBe(false);
+  expect(/0[1-9](?:[ .-]?\d{2}){4}/.test(w.textContent)).toBe(false);
+  closeApp(ctx, "profil");
+});
+
+test(5, "Profil : 4 catégories de compétences et projets phares", async (ctx) => {
+  const w = await openApp(ctx, "profil");
+  w.querySelector('[data-tab="stack"]').click();
+  await wait(30);
+  expect(w.querySelectorAll(".pf-skill-group").length).toBe(4);
+  expect(w.querySelectorAll(".pf-proj").length).toBeGreaterThan(5);
+  closeApp(ctx, "profil");
+});
+
+test(6, "Explorateur : clic CV ouvre Profil en mode PDF", async (ctx) => {
+  const w = await openApp(ctx, "explorer");
+  w.querySelector('[data-v="documents"]').click();
+  await wait(40);
+  const card = Array.from(w.querySelectorAll(".filecard")).find((c) => c.dataset.n === "CV_Michel_Husson.pdf");
+  expect(!!card).toBe(true);
+  card.click();
+  await wait(120);
+  const pf = ctx.doc.querySelector('[data-window="profil"]');
+  expect(!!pf).toBe(true);
+  expect(pf.querySelector('[data-tab="cv"]').getAttribute("aria-selected")).toBe("true");
+  expect(!!pf.querySelector(".pf-pdf-frame")).toBe(true);
+  closeApp(ctx, "profil");
+  closeApp(ctx, "explorer");
+});
+
+test(7, "Terminal : commande cv → Profil onglet CV PDF", async (ctx) => {
+  const w = await openApp(ctx, "terminal");
+  const input = w.querySelector("[data-terminal-input]");
+  const out = w.querySelector("[data-terminal-output]");
+  input.value = "cv";
+  input.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await wait(140);
+  expect(out.textContent).toContain("CV_Michel_Husson_nov_26.pdf");
+  const pf = ctx.doc.querySelector('[data-window="profil"]');
+  expect(!!pf).toBe(true);
+  expect(pf.querySelector('[data-tab="cv"]').getAttribute("aria-selected")).toBe("true");
+  expect(!!pf.querySelector(".pf-pdf-frame")).toBe(true);
+  input.value = "help";
+  input.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await wait(40);
+  expect(out.textContent).toContain("cv");
+  closeApp(ctx, "profil");
+  closeApp(ctx, "terminal");
+});
+
+/* ======================================================================
+ * BLOC 13 — Contact / Mail
+ * ==================================================================== */
+
+test(13, "Contact : buildMailtoUrl pur, validation et anti-injection", async (ctx) => {
+  const { buildMailtoUrl, MAILTO_BODY_LIMIT } = await import("../js/apps/contact.js");
+  const url = buildMailtoUrl({
+    to: "chelmooz@gmail.com",
+    cc: "recruiter@example.com",
+    subject: "Profil — test & RAG",
+    body: "Ligne 1\nLigne 2",
+  });
+  expect(typeof url).toBe("string");
+  const parsed = new ctx.win.URL(url);
+  expect(parsed.protocol).toBe("mailto:");
+  expect(parsed.pathname).toBe("chelmooz@gmail.com");
+  expect(parsed.searchParams.get("cc")).toBe("recruiter@example.com");
+  expect(parsed.searchParams.get("subject")).toBe("Profil — test & RAG");
+  expect(parsed.searchParams.get("body")).toBe("Ligne 1\nLigne 2");
+  expect(buildMailtoUrl({ to: "pas-un-email", body: "x" })).toBe(null);
+  expect(buildMailtoUrl({ to: "a@b", body: "x" })).toBe(null);
+  expect(buildMailtoUrl({ to: "a@b.com", cc: "invalid", body: "x" })).toBe(null);
+  expect(buildMailtoUrl({ body: "x" })).toBe(null);
+  const injected = buildMailtoUrl({ to: "a@b.com", subject: "Hello\r\nBcc: evil@x.com", body: "x" });
+  const injectedUrl = new ctx.win.URL(injected);
+  expect(/\r|\n/.test(injectedUrl.searchParams.get("subject"))).toBe(false);
+  expect(injectedUrl.searchParams.get("bcc")).toBe(null);
+  const big = buildMailtoUrl({ to: "a@b.com", body: "x".repeat(10000) });
+  const bigBody = new ctx.win.URL(big).searchParams.get("body");
+  expect(bigBody.length <= MAILTO_BODY_LIMIT).toBe(true);
+  expect(bigBody.endsWith("…")).toBe(true);
+});
+
+test(13, "Contact : 2 onglets ARIA, brouillon et effacement annulable", async (ctx) => {
+  const os = ctx.win.__OS__;
+  os.storage.del("contactDraft");
+  const w = await openApp(ctx, "contact");
+  expect(!!w).toBe(true);
+  expect(ctx.doc.querySelectorAll('[data-dock-app="contact"]').length).toBe(1);
+  expect(ctx.doc.querySelectorAll('[data-dock-app="notes"]').length).toBe(0);
+  expect(w.querySelectorAll('[role="tab"]').length).toBe(2);
+  expect(w.querySelectorAll('[role="tabpanel"]').length).toBe(2);
+  expect(w.querySelector('[data-contact-tab="write"]').getAttribute("aria-selected")).toBe("true");
+  expect(w.textContent).toContain("chelmooz@gmail.com");
+  const area = w.querySelector("[data-contact-message]");
+  area.value = "Z".repeat(50);
+  area.dispatchEvent(new ctx.win.Event("input", { bubbles: true }));
+  await wait(500);
+  expect(os.storage.get("contactDraft", "")).toBe("Z".repeat(50));
+  expect(w.querySelector("[data-contact-count]").textContent).toContain("50");
+  w.querySelector("[data-contact-clear]").click();
+  await wait(30);
+  expect(area.value.length).toBe(0);
+  const undo = ctx.doc.querySelector("#toasts .toast:last-child button");
+  expect(!!undo).toBe(true);
+  undo.click();
+  await wait(30);
+  expect(area.value).toBe("Z".repeat(50));
+  closeApp(ctx, "contact");
+});
+
+test(13, "Contact : partage du dossier, CC et email invalide sans mailto", async (ctx) => {
+  const w = await openApp(ctx, "contact");
+  w.querySelector('[data-contact-tab="share"]').click();
+  await wait(30);
+  expect(w.querySelector('[data-contact-tab="share"]').getAttribute("aria-selected")).toBe("true");
+  const subject = w.querySelector("[data-contact-share-subject]");
+  expect(subject.value).toContain("Michel Husson");
+  const message = w.querySelector("[data-contact-share-message]");
+  expect(message.value).toContain("https://chelmooz.github.io/");
+  expect(message.value).toContain("https://chelmooz.github.io/assets/CV_Michel_Husson_nov_26.pdf");
+  expect(message.value).toContain("https://github.com/chelmooz");
+  expect(w.querySelector("[data-contact-cc]").checked).toBe(true);
+  expect(!!w.querySelector('a[download][href="assets/CV_Michel_Husson_nov_26.pdf"]')).toBe(true);
+  const to = w.querySelector("[data-contact-to]");
+  const originalOpen = ctx.win.open;
+  let opened = null;
+  ctx.win.open = (url) => {
+    opened = url;
+    return null;
+  };
+  try {
+    to.value = "invalid";
+    w.querySelector("[data-contact-share-send]").click();
+    await wait(30);
+    expect(opened).toBe(null);
+    expect(to.getAttribute("aria-invalid")).toBe("true");
+    to.value = "recruteur@example.com";
+    w.querySelector("[data-contact-share-send]").click();
+    await wait(30);
+    expect(typeof opened).toBe("string");
+    expect(opened).toContain("mailto:recruteur@example.com");
+    expect(opened).toContain("cc=chelmooz%40gmail.com");
+  } finally {
+    ctx.win.open = originalOpen;
+    closeApp(ctx, "contact");
+  }
+});
+
+test(13, "Terminal : commandes mail et contact ouvrent Contact", async (ctx) => {
+  const w = await openApp(ctx, "terminal");
+  const input = w.querySelector("[data-terminal-input]");
+  const run = async (cmd) => {
+    input.value = cmd;
+    input.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await wait(140);
+  };
+  await run("mail");
+  expect(!!ctx.doc.querySelector('[data-window="contact"]')).toBe(true);
+  closeApp(ctx, "contact");
+  await run("contact");
+  expect(!!ctx.doc.querySelector('[data-window="contact"]')).toBe(true);
+  closeApp(ctx, "contact");
+  closeApp(ctx, "terminal");
+});
+
+test(13, "Contact : Notes supprimé sans référence orpheline", async (ctx) => {
+  expect(await ctx.exists("js/apps/notes.js")).toBe(false);
+  for (const file of ["AGENT.md", "js/apps/registry.js", "js/apps/terminal.js", "js/core/i18n.js", "css/apps.css", "tests/monkey.js"]) {
+    const txt = await ctx.fetchText(file);
+    expect(/notes|data-notes|nt-area|nt-clear/i.test(txt)).toBe(false);
+  }
+  expect(ctx.doc.querySelectorAll('[data-dock-app="notes"]').length).toBe(0);
 });

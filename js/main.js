@@ -106,13 +106,13 @@ function boot() {
   const lb = document.getElementById("lang-btn");
   if (lb) lb.textContent = i18n.lang.toUpperCase();
 
-  const blocks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-  document.documentElement.dataset.block = "11";
-  root.dataset.block = "11";
+  const blocks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+  document.documentElement.dataset.block = "13";
+  root.dataset.block = "13";
 
   window.__OS__ = {
     version: VERSION,
-    block: 11,
+    block: 13,
     blocks,
     ready: false,
     bus,
@@ -130,7 +130,7 @@ function boot() {
     getLang,
     getLangs: () => Object.keys(i18n.dicts),
     setLang: (l) => env.setLang(l),
-    keys: () => ({ block: 11, version: VERSION }),
+    keys: () => ({ block: 13, version: VERSION }),
     meta: { webgl: glOk ? "webgl" : "css-fallback", perf: S.perf, theme: S.theme },
   };
 

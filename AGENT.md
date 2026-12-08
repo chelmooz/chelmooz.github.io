@@ -30,9 +30,9 @@ Stack : HTML5 / CSS3 / JavaScript Vanilla (ES Modules), WebGL (GLSL), Web Audio 
 | `data-dock-app="<app>"` | boutons du dock |
 | `data-topbar-action="<action>"` | boutons de la barre supérieure |
 | `data-desktop-icon="<app>"` | icônes du bureau |
-| `data-window="<app>"` | une fenêtre par app : `profil`, `documents`, `terminal`, `music`, `notes`, `snake`, `settings`, `links` (jamais de doublon dans le DOM) |
+| `data-window="<app>"` | une fenêtre par app : `profil`, `documents`, `terminal`, `music`, `contact`, `snake`, `settings`, `links` (jamais de doublon dans le DOM) |
 | `data-terminal-input` / `data-terminal-output` | terminal kash |
-| `data-notes-textarea` / `data-notes-clear` | Notes |
+| `data-contact-message` / `data-contact-clear` / `data-contact-share-send` | Contact / Mail |
 | `window.__OS__` | objet de debug : `{ version, blocks[], bus, state, vfs, audio, snake }` — chaque bloc y expose son API |
 | `window.__OS__.snake.getState()` | retourne `{ direction, score, paused }` ; `direction` = direction demandée, mise à jour dès la réception de la touche |
 

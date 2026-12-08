@@ -28,13 +28,21 @@ export function createWindowManager(env) {
     bus.emit("wm:active", id);
   }
 
-  function open(appId) {
+  function open(appId, opts) {
+    opts = opts && typeof opts === "object" ? opts : {};
     Audio.unlock();
     let w = wins.get(appId);
     if (w) {
       if (w.minimized) {
         w.minimized = false;
         w.el.classList.remove("minimized");
+      }
+      if (typeof w.app.applyOptions === "function") {
+        try {
+          w.app.applyOptions(opts);
+        } catch (e) {
+          console.warn("applyOptions", e);
+        }
       }
       focus(appId);
       Audio.sfx("click");
@@ -43,10 +51,16 @@ export function createWindowManager(env) {
     const app = getApps()[appId];
     if (!app) return null;
     const b = bounds();
-    const ww = Math.min(app.w || 560, b.w - 24);
-    const wh = Math.min(app.h || 440, b.h - 24);
-    const x = clamp(cascade.x + (wins.size % 5) * 28, 8, Math.max(8, b.w - ww - 8));
-    const y = clamp(cascade.y + (wins.size % 5) * 24, 8, Math.max(8, b.h - wh - 8));
+    const optW = Number(opts.w);
+    const optH = Number(opts.h);
+    const optX = Number(opts.x);
+    const optY = Number(opts.y);
+    const wantW = Number.isFinite(optW) && optW > 0 ? optW : app.w || 560;
+    const wantH = Number.isFinite(optH) && optH > 0 ? optH : app.h || 440;
+    const ww = Math.min(wantW, b.w - 24);
+    const wh = Math.min(wantH, b.h - 24);
+    const x = clamp(Number.isFinite(optX) ? optX : cascade.x + (wins.size % 5) * 28, 8, Math.max(8, b.w - ww - 8));
+    const y = clamp(Number.isFinite(optY) ? optY : cascade.y + (wins.size % 5) * 24, 8, Math.max(8, b.h - wh - 8));
     const win = el("div", {
       class: "window " + (appId === "snake" ? "snake-window" : ""),
       "data-window": appId,
@@ -83,6 +97,13 @@ export function createWindowManager(env) {
     drag(rec, tb);
     focus(appId);
     rec.destroy = app.render(body, rec) || null;
+    if (typeof app.applyOptions === "function") {
+      try {
+        app.applyOptions(opts);
+      } catch (e) {
+        console.warn("applyOptions", e);
+      }
+    }
     Audio.sfx("open");
     bus.emit("wm:open", appId);
     return rec;

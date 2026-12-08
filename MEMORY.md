@@ -1,10 +1,10 @@
 # MEMORY.md — Mémoire Globale du Projet
 
 ## État Actuel
-- **Dernier bloc validé :** Blocs 0 → 11 (portfolio complet)
+- **Dernier bloc validé :** Blocs 0 → 13 (portfolio + intégration CV + Contact/Mail)
 - **Prochain bloc :** — (maintenance / itérations visuelles)
 - **Architecture active :** modules ES (`js/core`, `js/ui`, `js/apps`) + composition root `js/main.js`.
-- **Vérification :** `npm test` → TDD **29/29**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
+- **Vérification :** `npm test` → TDD **41/41**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
 - **Déploiement :** GitHub Pages → https://chelmooz.github.io/ (dépôt public `chelmooz/chelmooz.github.io`, `main`, racine).
 
 ## Journal Incrémental des Blocs
@@ -51,6 +51,16 @@
 
 ### Format pour les blocs suivants
 - **Bloc X — [Nom]**
-  - *Fichiers :* `...`
-  - *Contrats exposés :* événements `...`, méthodes `...`
-  - *Décisions & leçons (Monkey/Review) :* `...`
+   - *Fichiers :* `...`
+   - *Contrats exposés :* événements `...`, méthodes `...`
+   - *Décisions & leçons (Monkey/Review) :* `...`
+
+- **Bloc 12 — Intégration CV & options génériques**
+   - *Fichiers :* `assets/CV_Michel_Husson_nov_26.pdf`, `js/apps/profil.js`, `js/core/vfs.js`, `js/apps/explorer.js`, `js/apps/terminal.js`, `js/core/i18n.js`, `js/ui/windowManager.js`, `css/apps.css`, `tests/{tdd-suite,monkey}.js`.
+   - *Contrats exposés :* `WM.open(appId, opts)` accepte un objet générique `{x,y,w,h,tab,view}` ; `app.applyOptions(opts)` sur fenêtre neuve **et** existante ; VFS `~/Documents/CV_Michel_Husson.pdf` avec `meta {kind:"pdf", url}` ; terminal `cv` ; Profil `role="tablist"` + 3 `role="tabpanel"`.
+   - *Décisions & leçons :* PDF non lisible par le modèle → vue interactive alimentée par le contenu fourni, PDF servi tel quel ; téléphone absent du DOM (anti-scraping) ; fallback PDF (ouvrir/télécharger) ; Monkey « Dock Spam » mesure la fuite **après warm-up** (le montage initial des 8 fenêtres n'est pas une fuite) ; `applyOptions` ne resynchronise que si `tab`/`view` change.
+
+- **Bloc 13 — Contact / Mail (remplace Notes)**
+   - *Fichiers :* `js/apps/contact.js`, `js/apps/{registry,terminal,links,profil}.js`, `js/core/i18n.js`, `css/apps.css`, `js/ui/icons.js`, `tests/{tdd-suite,monkey}.js`, `AGENT.md`, `TODO_PROGRESS.md`.
+   - *Contrats exposés :* `buildMailtoUrl({to,cc,subject,body})` pur → `null` si email invalide, anti-CRLF, body borné à 1800 + `…` ; hooks `data-contact-tab`, `data-contact-message`, `data-contact-clear`, `data-contact-to`, `data-contact-share-send` ; brouillon `contactDraft` ; `WM.open("contact")` ; terminal `mail`/`contact`.
+   - *Décisions & leçons :* remplacement au même slot du dock (8 apps) ; Profil/Liens ouvrent la fenêtre Contact sans introduire de `mailto:` dans leur DOM ; `window.open` uniquement sur action explicite, jamais en fallback de navigation ; `notes.js`, clés i18n et icône `note` supprimés ; Monkey S3 stubbe `window.open` pour prouver qu'un email invalide ne déclenche aucun mailto externe.
