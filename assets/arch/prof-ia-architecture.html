@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prof-IA — Architecture Modèle 3 (RAG + LLM Wiki)</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: rgba(17, 24, 39, 0.85);
+    --border: rgba(255, 255, 255, 0.12);
+    --cyan: #22d3ee;
+    --violet: #a78bfa;
+    --lime: #a3e635;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .arch-wrap {
+    width: 100%;
+    max-width: 960px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    backdrop-filter: blur(12px);
+  }
+  .arch-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .arch-header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.2px; }
+  .badge {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(34, 211, 238, 0.35);
+    color: var(--cyan);
+    background: rgba(34, 211, 238, 0.08);
+  }
+  svg { width: 100%; height: auto; display: block; }
+  .node { cursor: pointer; transition: transform 0.18s ease, filter 0.18s ease; }
+  .node:hover, .node.active { filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.45)); }
+  .node rect { transition: stroke-width 0.15s ease, fill 0.15s ease; }
+  .node.active rect { stroke-width: 2.2; }
+  .edge { fill: none; stroke-width: 1.8; opacity: 0.65; transition: opacity 0.2s, stroke-width 0.2s; }
+  .edge.highlight { opacity: 1; stroke-width: 2.6; }
+  .info-panel {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid var(--border);
+    min-height: 76px;
+  }
+  .info-title { font-size: 13px; font-weight: 600; color: var(--cyan); margin-bottom: 4px; }
+  .info-body { font-size: 12.5px; color: var(--text); line-height: 1.5; }
+  .info-meta { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div class="arch-wrap">
+  <div class="arch-header">
+    <h1>Prof-IA · Architecture Modèle 3 (RAG + LLM Wiki)</h1>
+    <span class="badge">100 % Local · Air-Gapped · AMD BC-250</span>
+  </div>
+
+  <svg viewBox="0 0 920 520" role="img" aria-label="Architecture Prof-IA Modèle 3">
+    <defs>
+      <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+      </marker>
+      <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+      </marker>
+      <marker id="arr-lime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#a3e635"/>
+      </marker>
+      <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+      </marker>
+    </defs>
+
+    <!-- Zones -->
+    <rect x="16" y="14" width="430" height="235" rx="12" fill="rgba(34,211,238,0.04)" stroke="rgba(34,211,238,0.25)" stroke-dasharray="5 4"/>
+    <text x="30" y="34" fill="#22d3ee" font-size="11" font-weight="600">LAYER A · MOTEUR RAG (DOCKER BRIDGE)</text>
+
+    <rect x="474" y="14" width="430" height="235" rx="12" fill="rgba(167,139,250,0.04)" stroke="rgba(167,139,250,0.25)" stroke-dasharray="5 4"/>
+    <text x="488" y="34" fill="#a78bfa" font-size="11" font-weight="600">LAYER B · LLM WIKI VAULT (OKF SCHEMA)</text>
+
+    <!-- Edges -->
+    <path class="edge" data-from="ui" data-to="fastapi" d="M 195 92 L 245 92" stroke="#22d3ee" marker-end="url(#arr-cyan)"/>
+    <path class="edge" data-from="fastapi" data-to="pgvector" d="M 335 124 L 335 162" stroke="#22d3ee" marker-end="url(#arr-cyan)"/>
+    <path class="edge" data-from="fastapi" data-to="ollama" d="M 335 124 C 335 265, 390 275, 420 295" stroke="#22d3ee" marker-end="url(#arr-cyan)"/>
+    <path class="edge" data-from="executors" data-to="vault" d="M 675 92 L 715 92" stroke="#a78bfa" marker-end="url(#arr-violet)"/>
+    <path class="edge" data-from="executors" data-to="ollama" d="M 580 124 C 580 265, 520 275, 495 295" stroke="#a78bfa" marker-end="url(#arr-violet)"/>
+    <path class="edge" data-from="vault" data-to="pgvector" d="M 715 195 L 430 195" stroke="#a78bfa" stroke-dasharray="4 3" marker-end="url(#arr-violet)"/>
+    <path class="edge" data-from="fastapi" data-to="eval" d="M 245 110 C 180 180, 145 240, 145 295" stroke="#fbbf24" marker-end="url(#arr-amber)"/>
+    <path class="edge" data-from="eval" data-to="lora" d="M 275 335 L 650 335" stroke="#a3e635" stroke-dasharray="4 3" marker-end="url(#arr-lime)"/>
+    <path class="edge" data-from="lora" data-to="ollama" d="M 650 318 L 570 318" stroke="#a3e635" marker-end="url(#arr-lime)"/>
+
+    <!-- Nodes Layer A -->
+    <g class="node" data-id="ui" tabindex="0">
+      <rect x="32" y="56" width="163" height="68" rx="9" fill="#111827" stroke="#22d3ee"/>
+      <text x="113" y="82" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">React UI + Nginx</text>
+      <text x="113" y="100" text-anchor="middle" fill="#94a3b8" font-size="10.5">:3000 / Proxy :8080</text>
+      <text x="113" y="114" text-anchor="middle" fill="#22d3ee" font-size="9.5">Terminal · Dashboard · Minimal</text>
+    </g>
+
+    <g class="node" data-id="fastapi" tabindex="0">
+      <rect x="245" y="56" width="185" height="68" rx="9" fill="#111827" stroke="#22d3ee"/>
+      <text x="337" y="82" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">FastAPI RAG Engine</text>
+      <text x="337" y="100" text-anchor="middle" fill="#94a3b8" font-size="10.5">Python 3.13 · :8001→8000</text>
+      <text x="337" y="114" text-anchor="middle" fill="#22d3ee" font-size="9.5">precise · explore · synthesis</text>
+    </g>
+
+    <g class="node" data-id="pgvector" tabindex="0">
+      <rect x="245" y="162" width="185" height="68" rx="9" fill="#111827" stroke="#22d3ee"/>
+      <text x="337" y="188" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">PostgreSQL + pgvector</text>
+      <text x="337" y="206" text-anchor="middle" fill="#94a3b8" font-size="10.5">pg18 · 127.0.0.1:5432 (HNSW)</text>
+      <text x="337" y="220" text-anchor="middle" fill="#22d3ee" font-size="9.5">BGE-M3 (1024-dim) · Whisper</text>
+    </g>
+
+    <!-- Nodes Layer B -->
+    <g class="node" data-id="executors" tabindex="0">
+      <rect x="490" y="56" width="185" height="68" rx="9" fill="#111827" stroke="#a78bfa"/>
+      <text x="582" y="82" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">Exécuteurs Wiki</text>
+      <text x="582" y="100" text-anchor="middle" fill="#94a3b8" font-size="10.5">karpathywiki / OpenCode</text>
+      <text x="582" y="114" text-anchor="middle" fill="#a78bfa" font-size="9.5">Ingest · Query · Lint · PageRank</text>
+    </g>
+
+    <g class="node" data-id="vault" tabindex="0">
+      <rect x="715" y="56" width="174" height="174" rx="9" fill="#111827" stroke="#a78bfa"/>
+      <text x="802" y="84" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">Obsidian Vault (OKF)</text>
+      <text x="802" y="104" text-anchor="middle" fill="#94a3b8" font-size="10.5">vault/AGENTS.md</text>
+      <text x="802" y="126" text-anchor="middle" fill="#a78bfa" font-size="10">sources · entities · concepts</text>
+      <text x="802" y="146" text-anchor="middle" fill="#94a3b8" font-size="10">vault/raw/ → wiki/index.md</text>
+      <text x="802" y="170" text-anchor="middle" fill="#e2e8f0" font-size="10">Provenance & statut OKF</text>
+      <text x="802" y="188" text-anchor="middle" fill="#94a3b8" font-size="9.5">[[wiki-links]] typés</text>
+    </g>
+
+    <!-- Shared Inference + Feedback / LoRA -->
+    <g class="node" data-id="eval" tabindex="0">
+      <rect x="32" y="295" width="243" height="76" rx="9" fill="#111827" stroke="#fbbf24"/>
+      <text x="153" y="320" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">Auto-Éval & Feedback</text>
+      <text x="153" y="338" text-anchor="middle" fill="#fbbf24" font-size="10.5">Judge + Devil's Advocate (séquentiel)</text>
+      <text x="153" y="356" text-anchor="middle" fill="#94a3b8" font-size="9.5">POST /feedback · 22 tests Pytest</text>
+    </g>
+
+    <g class="node" data-id="ollama" tabindex="0">
+      <rect x="345" y="295" width="225" height="76" rx="9" fill="#111827" stroke="#22d3ee"/>
+      <text x="457" y="320" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">Ollama (Instance Unique)</text>
+      <text x="457" y="338" text-anchor="middle" fill="#22d3ee" font-size="10.5">qwen3:14b (Q4_K_M ~9.3 GB)</text>
+      <text x="457" y="356" text-anchor="middle" fill="#94a3b8" font-size="9.5">:11434 interne / :11436 host · ctx 1024–8192</text>
+    </g>
+
+    <g class="node" data-id="lora" tabindex="0">
+      <rect x="650" y="295" width="239" height="76" rx="9" fill="#111827" stroke="#a3e635"/>
+      <text x="769" y="320" text-anchor="middle" fill="#e2e8f0" font-size="12.5" font-weight="600">Boucle Fine-Tuning LoRA</text>
+      <text x="769" y="338" text-anchor="middle" fill="#a3e635" font-size="10.5">PEFT + SFTTrainer (fp16, r=16)</text>
+      <text x="769" y="356" text-anchor="middle" fill="#94a3b8" font-size="9.5">is_golden JSONL → modèle Ollama custom</text>
+    </g>
+
+    <!-- Hardware Layer -->
+    <g class="node" data-id="hw" tabindex="0">
+      <rect x="16" y="410" width="888" height="90" rx="12" fill="rgba(251,113,133,0.06)" stroke="#fb7185"/>
+      <text x="460" y="436" text-anchor="middle" fill="#fb7185" font-size="13" font-weight="600">SOCLE MATÉRIEL · AMD BC-250 (Cyan Skillfish · RDNA2) + Bazzite OS</text>
+      <text x="460" y="458" text-anchor="middle" fill="#e2e8f0" font-size="11.5">CPU débloqué 6c→8c/16t · GPU 24→40 CUs · ~12 GB VRAM (full GPU, sans offload partiel)</text>
+      <text x="460" y="480" text-anchor="middle" fill="#94a3b8" font-size="10.5">Embeddings ROCm 7.2 · Inférence Vulkan/RADV · Toolkit vendored bc250-beast · Zéro cloud / Zéro télémétrie</text>
+    </g>
+  </svg>
+
+  <div class="info-panel" aria-live="polite">
+    <div class="info-title" id="info-title">Cliquez ou survolez un composant du schéma</div>
+    <div class="info-body" id="info-body">Explorez les deux couches du Modèle 3 (RAG pgvector + LLM Wiki OKF), la boucle d'auto-évaluation séquentielle et l'optimisation matérielle sur AMD BC-250.</div>
+    <div class="info-meta" id="info-meta">Stack : FastAPI · pgvector · Ollama (qwen3:14b) · Obsidian · PEFT LoRA</div>
+  </div>
+</div>
+
+<script>
+  const DETAILS = {
+    ui: {
+      title: "Frontend React + Reverse Proxy Nginx",
+      body: "Interface Node 20 proposant 3 designs (Terminal, Dashboard, Minimal), servie derrière Nginx. Seuls Nginx, le frontend et le backend sont exposés sur le LAN.",
+      meta: "Ports : Frontend :3000 · Nginx :8080 · Inputs : PDF, DOCX, PPTX, XLSX, TXT, MD, Audio/Vidéo (Whisper)"
+    },
+    fastapi: {
+      title: "FastAPI RAG Engine (Layer A)",
+      body: "Moteur RAG asynchrone en Python 3.13 supportant 3 modes de recherche : precise (top-5), explore (MMR top-12) et synthesis (multi-query top-20).",
+      meta: "Endpoints : /chat · /documents/upload · /indexing/directory · /datasets/stats · /models/switch"
+    },
+    pgvector: {
+      title: "PostgreSQL 18 + pgvector (Loopback)",
+      body: "Stockage vectoriel local (table rag_chunks avec index HNSW) alimenté par BAAI/bge-m3 (1024-dim, meilleur choix local pour le français). Isolé sur 127.0.0.1:5432.",
+      meta: "Tables : rag_chunks · response_evaluations · response_issues (UPSERT idempotent)"
+    },
+    executors: {
+      title: "Exécuteurs LLM Wiki interchangeables",
+      body: "Le vault est agnostique de l'exécuteur : maintenu soit par le plugin Obsidian karpathywiki (Personalized PageRank sur [[wiki-links]], sans embeddings), soit par l'agent OpenCode.",
+      meta: "Commandes : Ingest (consolidate) · Query · Lint · Endpoint local 127.0.0.1:11436"
+    },
+    vault: {
+      title: "Obsidian Vault & Discipline OKF (Layer B)",
+      body: "Base de connaissances compilée régie par vault/AGENTS.md ('The Schema') et okf-enforcer : chaque note porte provenance, statut de confiance, dates de fraîcheur et liens typés.",
+      meta: "Frontmatter OKF : type, status, stale_after, generated/verified, sources[], statut (confiance)"
+    },
+    ollama: {
+      title: "Ollama — Instance Unique (RAG + Vault)",
+      body: "Un seul conteneur Ollama (Vulkan/RADV) sert le RAG (:11434 interne) et le vault (:11436 hôte) avec qwen3:14b (Q4_K_M ~9.3 GB) entièrement chargé dans les ~12 GB de VRAM.",
+      meta: "num_ctx : 1024 (ops légères vault) · 8192 (RAG profond / long chat)"
+    },
+    eval: {
+      title: "Auto-Évaluation (Judge + Devil's Advocate) & Feedback",
+      body: "Exécutée séquentiellement sur le même modèle qwen3:14b (temp=0, JSON) sans surcoût VRAM : le Judge note fidélité/pertinence et le Devil's Advocate liste les affirmations non sourcées.",
+      meta: "Gated par AUTO_EVALUATE · 22 tests unitaires (backend/tests/test_evaluation.py) · Calibration Pearson r >= 0.7"
+    },
+    lora: {
+      title: "Boucle d'amélioration locale (LoRA)",
+      body: "Les réponses validées via POST /feedback (is_golden=true) alimentent un dataset SFT JSONL pour entraîner un adaptateur LoRA et générer un modèle Ollama personnalisé.",
+      meta: "fine_tuning/train.py · PEFT + SFTTrainer (fp16, r=16)"
+    },
+    hw: {
+      title: "Cible Matérielle : AMD BC-250 (bc250-beast)",
+      body: "Carte minière APU PS5 recyclée débloquée via AMD-BC-250-at-his-Best (8c/16t, jusqu'à 40 CUs, ~3.85 GHz / 1150 mV, 12 GB VRAM). ROCm 7.2 pour les embeddings, Vulkan/RADV pour Ollama.",
+      meta: "OS : Bazzite (Fedora immuable) · Sécurité : CPU Vid <= 1300 mV · 100 % air-gapped"
+    }
+  };
+
+  const nodes = document.querySelectorAll(".node");
+  const edges = document.querySelectorAll(".edge");
+  const titleEl = document.getElementById("info-title");
+  const bodyEl = document.getElementById("info-body");
+  const metaEl = document.getElementById("info-meta");
+
+  function selectNode(id) {
+    const d = DETAILS[id];
+    if (!d) return;
+    nodes.forEach(n => n.classList.toggle("active", n.dataset.id === id));
+    edges.forEach(e => e.classList.toggle("highlight", e.dataset.from === id || e.dataset.to === id));
+    titleEl.textContent = d.title;
+    bodyEl.textContent = d.body;
+    metaEl.textContent = d.meta;
+  }
+
+  nodes.forEach(n => {
+    n.addEventListener("mouseenter", () => selectNode(n.dataset.id));
+    n.addEventListener("click", () => selectNode(n.dataset.id));
+    n.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectNode(n.dataset.id);
+      }
+    });
+  });
+</script>
+</body>
+</html>

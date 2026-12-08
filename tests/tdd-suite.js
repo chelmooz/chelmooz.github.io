@@ -1378,24 +1378,25 @@ test(15, "NetBypass : reprise avec vpnNegotiationRemaining <= 0", async (ctx) =>
   api.pause();
   await wait(50);
   
-  // Attendre que le timeout soit presque écoulé
-  await wait(1600);
+  const sPaused = api.getState();
+  expect(sPaused.status).toBe("paused");
+  expect(sPaused.vpnPhase).toBe("negotiating");
+  expect(sPaused.vpnActive).toBe(false);
   
-  // Mettre en pause (deuxième pause pour s'assurer que le timer est capturé)
-  api.pause();
+  // Reprendre - le temps restant doit être préservé (pas écoulé pendant la pause)
+  api.resume();
   await wait(50);
   
-  const s2 = api.getState();
-  expect(s2.status).toBe("paused");
-  expect(s2.vpnPhase).toBe("negotiating");
-  expect(s2.vpnActive).toBe(false);
+  // Le tunnel ne doit pas être établi immédiatement car le timer a été mis en pause
+  const sResumed = api.getState();
+  expect(sResumed.status).toBe("running");
+  expect(sResumed.vpnPhase).toBe("negotiating");
+  expect(sResumed.vpnActive).toBe(false);
   
-  // Reprendre - le temps restant devrait être <= 0
-  api.resume();
-  // Attendre que le timer VPN (0 ms restant) s'exécute
-  await wait(500);
+  // Attendre que le timer VPN s'écoule naturellement
+  await wait(1600);
   
-  // Le tunnel devrait être établi immédiatement car le temps restant <= 0
+  // Maintenant le tunnel devrait être établi
   const s3 = api.getState();
   expect(s3.vpnActive).toBe(true);
   expect(s3.vpnPhase).toBe("established");

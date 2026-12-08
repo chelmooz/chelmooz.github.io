@@ -184,6 +184,8 @@ export function createSnakeApp(env) {
 
   function onKey(e) {
     if (WM.getActive() !== "snake") return;
+    const target = e.target instanceof Node ? e.target : null;
+    if (winEl && target && !winEl.contains(target)) return;
     const ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     const k = e.key;
@@ -194,7 +196,7 @@ export function createSnakeApp(env) {
     const nd = map[k] || map[typeof k === "string" ? k.toLowerCase() : k];
     if (nd) {
       e.preventDefault();
-      if (nd.x !== -nextDir.x || nd.y !== -nextDir.y) {
+      if (nd.x !== -dir.x || nd.y !== -dir.y) {
         nextDir = nd;
         snakeState.direction = DIR_NAME(nd);
       }
@@ -214,7 +216,7 @@ export function createSnakeApp(env) {
     getState: () => ({
       snake: [...snake],
       direction: snakeState.direction,
-      nextDirection: snakeState.direction,
+      nextDirection: DIR_NAME(nextDir),
       score,
       best,
       status,

@@ -315,11 +315,11 @@ export function createContactApp(env) {
         }
         const subject = $("[data-contact-subject]", body).value;
         if (subject.length > 200) {
-          toast("Objet trop long (max 200 caractères)", "error");
+          toast(t("contactSubjectTooLong"), "error");
           return;
         }
         if (text.length > 10000) {
-          toast("Message trop long (max 10000 caractères)", "error");
+          toast(t("contactMessageTooLong"), "error");
           return;
         }
         const from = $("[data-contact-from]", body).value.trim();
@@ -369,12 +369,12 @@ export function createContactApp(env) {
         }
         const subject = shareSubject.value || "Partage de dossier";
         if (subject.length > 200) {
-          toast("Objet trop long (max 200 caractères)", "error");
+          toast(t("contactSubjectTooLong"), "error");
           return;
         }
         const message = shareArea.value;
         if (message.length > 10000) {
-          toast("Message trop long (max 10000 caractères)", "error");
+          toast(t("contactMessageTooLong"), "error");
           return;
         }
         shareTo.removeAttribute("aria-invalid");

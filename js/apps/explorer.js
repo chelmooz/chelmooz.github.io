@@ -73,13 +73,24 @@ export function createExplorerApp(env) {
 
   function renderFiche(body, r) {
     const content = $("#exp-content", body);
-    content.innerHTML =
-      '<div class="fiche"><button class="btn ghost" id="fiche-back" style="margin-bottom:14px">' + icon("prev") + esc(t("back")) + "</button>" +
-      '<div class="fiche-head">' + cover(r) + "<div><h2>" + esc(r.name) + '</h2><span class="sub">' + esc(r.lang) + "</span></div></div>" +
-      '<div class="meta"><span class="chip" style="color:' + repoColor(r) + '"><i style="width:8px;height:8px;border-radius:50%;background:' + repoColor(r) + ';display:inline-block"></i>' + esc(r.lang) + '</span><span class="chip" style="color:var(--amber)">★ ' + num(r.stars) + " " + esc(t("stars")) + '</span><span class="chip">⑂ ' + num(r.forks) + " " + esc(t("forks")) + '</span><span class="chip">' + esc(t("updated")) + " " + esc(r.updated) + "</span></div>" +
-      '<p class="desc">' + esc(r.desc) + "</p>" +
-      '<div class="stack" style="margin-top:14px">' + r.topics.map((tp) => '<span class="chip">' + esc(tp) + "</span>").join("") + "</div>" +
-      '<div style="margin-top:18px"><a class="btn primary" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon("external") + esc(t("viewRepo")) + "</a></div></div>";
+    if (r.name === "RAG-Harvard-IT-teacher") {
+      content.innerHTML =
+        '<div class="fiche"><button class="btn ghost" id="fiche-back" style="margin-bottom:14px">' + icon("prev") + esc(t("back")) + "</button>" +
+        '<div class="fiche-head">' + cover(r) + "<div><h2>" + esc(r.name) + '</h2><span class="sub">' + esc(r.lang) + "</span></div></div>" +
+        '<div class="meta"><span class="chip" style="color:' + repoColor(r) + '"><i style="width:8px;height:8px;border-radius:50%;background:' + repoColor(r) + ';display:inline-block"></i>' + esc(r.lang) + '</span><span class="chip" style="color:var(--amber)">★ ' + num(r.stars) + " " + esc(t("stars")) + '</span><span class="chip">⑂ ' + num(r.forks) + " " + esc(t("forks")) + '</span><span class="chip">' + esc(t("updated")) + " " + esc(r.updated) + "</span></div>" +
+        '<p class="desc">' + esc(r.desc) + "</p>" +
+        '<figure style="margin:14px 0 0"><iframe src="assets/arch/prof-ia-architecture.html" title="Architecture Prof-IA" sandbox="allow-scripts" loading="lazy" style="width:100%;height:600px;border:1px solid #ffffff1f;border-radius:10px"></iframe><figcaption><a class="btn ghost" href="assets/arch/prof-ia-architecture.html" target="_blank" rel="noopener">' + icon("external") + "Architecture en plein écran</a></figcaption></figure>" +
+        '<div class="stack" style="margin-top:14px">' + r.topics.map((tp) => '<span class="chip">' + esc(tp) + "</span>").join("") + "</div>" +
+        '<div style="margin-top:18px"><a class="btn primary" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon("external") + esc(t("viewRepo")) + "</a></div></div>";
+    } else {
+      content.innerHTML =
+        '<div class="fiche"><button class="btn ghost" id="fiche-back" style="margin-bottom:14px">' + icon("prev") + esc(t("back")) + "</button>" +
+        '<div class="fiche-head">' + cover(r) + "<div><h2>" + esc(r.name) + '</h2><span class="sub">' + esc(r.lang) + "</span></div></div>" +
+        '<div class="meta"><span class="chip" style="color:' + repoColor(r) + '"><i style="width:8px;height:8px;border-radius:50%;background:' + repoColor(r) + ';display:inline-block"></i>' + esc(r.lang) + '</span><span class="chip" style="color:var(--amber)">★ ' + num(r.stars) + " " + esc(t("stars")) + '</span><span class="chip">⑂ ' + num(r.forks) + " " + esc(t("forks")) + '</span><span class="chip">' + esc(t("updated")) + " " + esc(r.updated) + "</span></div>" +
+        '<p class="desc">' + esc(r.desc) + "</p>" +
+        '<div class="stack" style="margin-top:14px">' + r.topics.map((tp) => '<span class="chip">' + esc(tp) + "</span>").join("") + "</div>" +
+        '<div style="margin-top:18px"><a class="btn primary" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon("external") + esc(t("viewRepo")) + "</a></div></div>";
+    }
     $("#fiche-back", body).addEventListener("click", () => { fiche = null; render(); });
   }
 

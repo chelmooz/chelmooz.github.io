@@ -71,9 +71,9 @@ export function createNetBypassApp(env){
         stop(); 
         // Resume VPN negotiation timer if it was paused during negotiation
         if (state.vpnPhase === "negotiating") {
-          // Recalculate actual remaining time based on elapsed since negotiation started
-          const actualRemaining = 1500 - (Date.now() - vpnNegotiationStartTime);
-          if (actualRemaining > 0) {
+          // Use the saved remaining time (excludes pause duration)
+          const remaining = vpnNegotiationRemaining > 0 ? vpnNegotiationRemaining : 0;
+          if (remaining > 0) {
             vpnNegotiationStartTime = Date.now();
             vpnNegotiationTimeout = setTimeout(() => {
               if (status === "running" && state.vpnPhase === "negotiating") {
@@ -84,7 +84,7 @@ export function createNetBypassApp(env){
                 paintHud();
                 Audio?.sfx?.("success");
               }
-            }, actualRemaining);
+            }, remaining);
           } else {
             // If remaining time <= 0, establish tunnel immediately
             state.vpnActive = true;
