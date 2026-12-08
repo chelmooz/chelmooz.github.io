@@ -68,7 +68,7 @@ function isSequenceInBuffer(buffer, sequence) {
   return false;
 }
 
-  function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
+function findValidPath(matrix, difficultyConfig, targets, bufferSize) {
   const size = difficultyConfig.matrixSize;
   const visited = Array(size).fill(null).map(() => Array(size).fill(false));
   const path = [];
@@ -157,7 +157,16 @@ function generateSolvableMatrix(difficultyConfig) {
     }
     attempts++;
   }
-  return generateSolvableMatrix(difficultyConfig);
+  // Fallback déterministe : toutes les cibles partagent une séquence connue,
+  // que le solveur peut atteindre depuis la première ligne.
+  const matrix = Array.from({ length: difficultyConfig.matrixSize }, () =>
+    Array.from({ length: difficultyConfig.matrixSize }, () => CODES[0])
+  );
+  const sequence = Array(difficultyConfig.targetLength).fill(CODES[0]);
+  const targets = Array.from({ length: difficultyConfig.targetCount }, () => [...sequence]);
+  const result = findValidPath(matrix, difficultyConfig, targets, difficultyConfig.bufferSize);
+  if (!result) throw new Error("Impossible de générer une matrice Breach Protocol valide.");
+  return { matrix, targets, solution: result };
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -379,6 +388,37 @@ export function createBreachApp(env) {
       }
     }
 
+    function refreshGameUI() {
+      const cfg = DIFFICULTIES[difficulty];
+      drawMatrix(cv.getContext("2d"), cfg.matrixSize);
+      const diff = $(".breach-difficulty .val", body);
+      if (diff) {
+        diff.className = "val diff-" + difficulty.toLowerCase();
+        diff.textContent = t("breachDiff" + difficulty);
+      }
+      const targetBox = $("#bp-targets", body);
+      if (targetBox) {
+        targetBox.innerHTML = targets.map((target, i) => `
+          <div class="breach-target" data-target="${i}">
+            <span class="seq">${target.sequence.map(esc).join(" ")}</span>
+            <span class="status">${esc(t("breachPending"))}</span>
+          </div>
+        `).join("");
+      }
+      const timer = $("#bp-timer", body);
+      if (timer) timer.textContent = breachState.timeRemaining + "s";
+      const scoreEl = $("#bp-score", body);
+      if (scoreEl) scoreEl.textContent = "0";
+      const overlay = $("#bp-overlay", body);
+      if (overlay) overlay.classList.remove("hidden");
+      const title = $("#bp-ov-title", body);
+      if (title) title.textContent = t("breachProtocol");
+      const msg = $("#bp-ov-msg", body);
+      if (msg) msg.textContent = t("breachHint");
+      const button = $("#bp-start", body);
+      if (button) button.innerHTML = icon("play") + esc(t("start"));
+    }
+
     function isValidSelection(r, c) {
       if (selectedPath.length === 0) return r === 0;
       const last = selectedPath[selectedPath.length - 1];
@@ -436,7 +476,10 @@ export function createBreachApp(env) {
       if (scoreEl) scoreEl.textContent = breachState.score;
       const targetEls = $$(".breach-target", body);
       targetEls.forEach((el, i) => {
-        if (targets[i].completed) el.classList.add("completed");
+        const done = !!targets[i]?.completed;
+        el.classList.toggle("completed", done);
+        const status = $(".status", el);
+        if (status) status.textContent = t(done ? "breachCompleted" : "breachPending");
       });
     }
 
@@ -532,6 +575,19 @@ export function createBreachApp(env) {
 
     function restartGame() {
       startNewGame();
+      const size = DIFFICULTIES[difficulty].matrixSize;
+      drawMatrix(cv.getContext("2d"), size);
+      updateUI();
+      const timerEl = $("#bp-timer", body);
+      if (timerEl) timerEl.textContent = breachState.timeRemaining + "s";
+      const overlay = $("#bp-overlay", body);
+      const title = $("#bp-ov-title", body);
+      const msg = $("#bp-ov-msg", body);
+      const btn = $("#bp-start", body);
+      if (title) title.textContent = t("breachProtocol");
+      if (msg) msg.textContent = t("breachHint");
+      if (btn) btn.innerHTML = icon("play") + esc(t("start"));
+      if (overlay) overlay.classList.remove("hidden");
     }
 
     function onKey(e) {
@@ -570,6 +626,7 @@ export function createBreachApp(env) {
       } else if (k === "r" || k === "R") {
         if (breachState.status !== "running") {
           startNewGame();
+          refreshGameUI();
         }
       }
     }
@@ -597,6 +654,7 @@ export function createBreachApp(env) {
         resumeGame();
       } else if (breachState.status === "lost" || breachState.status === "won") {
         startNewGame();
+        refreshGameUI();
       }
     });
 
