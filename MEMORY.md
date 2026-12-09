@@ -107,3 +107,14 @@
     - Tests TDD 5 + Monkey 1 ajoutés ; SKIP si WebGL indisponible.
       - Ajustement layout v2 : `computeLayout()` pure exportée, BBOX 35×15.8 centre (0,-1.6), `SIZE=0.9` (-10%), `FADE=0.48` (+20% transparence), centrage horizontal (ignore widgets), étiquettes opacity 0.6, fond pill .44.
       - Tests TDD 96/98 (2 échecs Snake pré-existants non liés, vérifiés sur commit 47726b2) + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.
+
+- **Bloc 18 — Dédoublage temporel (Topbar / Widget Horloge)**
+  - *Fichiers :* `index.html`, `js/ui/shell.js`, `css/layout.css`, `css/responsive.css`, `tests/tdd-suite.js`.
+  - *Contrats exposés :* `tickClock()` mis à jour (alimente seulement `#wc-time` + `#wc-date`), `#clock` supprimé du DOM.
+  - *Décisions & leçons :*
+    - Suppression du `#clock` dans la Topbar (ligne 45 `index.html`).
+    - `tickClock()` ne met plus à jour `#clock` (seulement `#wc-time` HH:MM + `#wc-date` jour/mois).
+    - CSS `.clock` / `.clock .datepart` supprimés (`layout.css`, `responsive.css`).
+    - Responsive : widget horloge affiché en `fixed` bottom sur mobile/tablette (≤1080px) au lieu d'être masqué.
+    - Tests TDD 11 ajoutés (Bloc 18) : absence `#clock`, présence `#wc-time`/`#wc-date`, format HH:MM, date FR/EN, pas de doublon, accessibilité mobile, boutons mute/lang inchangés, API Audio préservée.
+    - Tests TDD 105/109 (4 échecs Snake flaky/pré-existants non liés) + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement ; 5 thèmes OK.

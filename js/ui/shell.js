@@ -142,12 +142,10 @@ export function createShell(env) {
   function tickClock() {
     const now = new Date();
     const loc = i18n.lang === "fr" ? "fr-FR" : "en-US";
-    const time = pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+    const time = pad(now.getHours()) + ":" + pad(now.getMinutes());
     const date = now.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
-    const clock = $("#clock");
-    if (clock) clock.innerHTML = "<b>" + time + '</b> <span class="datepart">· ' + esc(date) + "</span>";
     const wcTime = $("#wc-time");
-    if (wcTime) wcTime.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    if (wcTime) wcTime.textContent = time;
     const wcDate = $("#wc-date");
     if (wcDate) wcDate.textContent = date;
   }

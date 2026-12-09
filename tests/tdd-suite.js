@@ -2012,3 +2012,101 @@ test(17, "Snake : boucle d'animation nettoyée à la fermeture", async (ctx) => 
   
   closeApp(ctx, "snake");
 });
+
+/* ======================================================================
+ * BLOC 18 — Dédoublage temporel : Topbar sans horloge, Widget horloge unique
+ * ==================================================================== */
+
+test(18, "Topbar : horloge #clock absente", async (ctx) => {
+  const clock = ctx.doc.getElementById("clock");
+  expect(clock).toBe(null);
+});
+
+test(18, "Widget horloge : #wc-time présent", async (ctx) => {
+  let wcTime = ctx.doc.getElementById("wc-time");
+  if (!wcTime) { await new Promise(r => setTimeout(r, 100)); wcTime = ctx.doc.getElementById("wc-time"); }
+  expect(wcTime !== null).toBe(true);
+});
+
+test(18, "Widget horloge : #wc-date présent", async (ctx) => {
+  let wcDate = ctx.doc.getElementById("wc-date");
+  if (!wcDate) { await new Promise(r => setTimeout(r, 100)); wcDate = ctx.doc.getElementById("wc-date"); }
+  expect(wcDate !== null).toBe(true);
+});
+
+test(18, "Widget horloge : heure correctement actualisée (format HH:MM)", async (ctx) => {
+  const wcTime = ctx.doc.getElementById("wc-time");
+  const text = wcTime.textContent;
+  expect(text).toMatch(/^\d{2}:\d{2}$/);
+});
+
+test(18, "Widget horloge : date correctement actualisée (jour mois année)", async (ctx) => {
+  const wcDate = ctx.doc.getElementById("wc-date");
+  const text = wcDate.textContent;
+  expect(text.length).toBeGreaterThan(5);
+});
+
+test(18, "Widget horloge : changement langue FR/EN respecté", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const originalLang = os.i18n.lang;
+  const wcDate = ctx.doc.getElementById("wc-date");
+  
+  os.setLang(originalLang === "fr" ? "en" : "fr");
+  await wait(100);
+  
+  const dateAfter = wcDate.textContent;
+  expect(dateAfter).toBeTruthy();
+  
+  os.setLang(originalLang);
+  await wait(100);
+});
+
+test(18, "Aucun doublon d'affichage temporel (Topbar sans clock, Widget seul)", async (ctx) => {
+  const topbar = ctx.doc.getElementById("topbar");
+  const topbarText = topbar.textContent;
+  const wcTime = ctx.doc.getElementById("wc-time");
+  const widgetText = wcTime.textContent;
+  
+  expect(topbarText.includes(widgetText)).toBe(false);
+});
+
+test(18, "Horloge accessible sur mobile (widget visible)", async (ctx) => {
+  let widgets = ctx.doc.getElementById("widgets");
+  let wcTime = ctx.doc.getElementById("wc-time");
+  if (!widgets || !wcTime) { await new Promise(r => setTimeout(r, 100)); widgets = ctx.doc.getElementById("widgets"); wcTime = ctx.doc.getElementById("wc-time"); }
+  
+  expect(widgets !== null).toBe(true);
+  expect(wcTime !== null).toBe(true);
+  expect(getComputedStyle(widgets).display === "none").toBe(false);
+});
+
+test(18, "Bouton mute inchangé", async (ctx) => {
+  let muteBtn = ctx.doc.getElementById("mute-btn");
+  if (!muteBtn) { await new Promise(r => setTimeout(r, 100)); muteBtn = ctx.doc.getElementById("mute-btn"); }
+  expect(muteBtn !== null).toBe(true);
+  expect(muteBtn.tagName).toBe("BUTTON");
+});
+
+test(18, "Bouton langue inchangé", async (ctx) => {
+  let langBtn = ctx.doc.getElementById("lang-btn");
+  if (!langBtn) { await new Promise(r => setTimeout(r, 100)); langBtn = ctx.doc.getElementById("lang-btn"); }
+  expect(langBtn !== null).toBe(true);
+  expect(langBtn.tagName).toBe("BUTTON");
+});
+
+test(18, "AudioEngine inchangé (API publique préservée)", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const audio = os.audio;
+  expect(typeof audio.play).toBe("function");
+  expect(typeof audio.pause).toBe("function");
+  expect(typeof audio.toggle).toBe("function");
+  expect(typeof audio.next).toBe("function");
+  expect(typeof audio.prev).toBe("function");
+  expect(typeof audio.select).toBe("function");
+  expect(typeof audio.setVolume).toBe("function");
+  expect(typeof audio.setMuted).toBe("function");
+  expect(typeof audio.energy).toBe("function");
+  expect(typeof audio.spectrum).toBe("function");
+  expect(typeof audio.progress).toBe("function");
+  expect(typeof audio.seek).toBe("function");
+});

@@ -1,6 +1,8 @@
 @media (max-width: 1080px) {
   #desktop { grid-template-columns: 1fr; grid-template-areas: "topbar" "icons"; }
-  #widgets { display: none; }
+  #widgets { display: flex; position: fixed; bottom: 84px; left: 0; right: 0; z-index: 100; padding: 0 16px; pointer-events: none; }
+  #widgets > .widget { pointer-events: auto; width: 100%; max-width: 320px; margin: 0 auto; }
+  #widgets .now-playing { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -19,7 +21,6 @@
 
 @media (max-width: 520px) {
   .brand .os { display: none; }
-  .clock .datepart { display: none; }
   .theme-sw span { display: none; }
   .exp-side { width: 56px; }
   .exp-side button span { display: none; }
