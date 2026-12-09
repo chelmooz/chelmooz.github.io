@@ -118,8 +118,3 @@
     - Responsive : widget horloge affiché en `fixed` bottom sur mobile/tablette (≤1080px) au lieu d'être masqué.
     - Tests TDD 11 ajoutés (Bloc 18) : absence `#clock`, présence `#wc-time`/`#wc-date`, format HH:MM, date FR/EN, pas de doublon, accessibilité mobile, boutons mute/lang inchangés, API Audio préservée.
     - Tests TDD 105/109 (4 échecs Snake flaky/pré-existants non liés) + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement ; 5 thèmes OK.
-
-- **Bloc 19 — InfraLayer v3 (schéma central animé)**
-  - *Fichiers :* `js/core/infraLayer.js`, `MEMORY.md`, `TODO_PROGRESS.md`.
-  - *Contrats :* inchangés — `createInfraLayer({canvas,themes,getTheme,getSettings,bus})` → `{init,resize,stop,destroy,mode}` ; `computeLayout({w,h})` et constantes (VIEW_H, TOP_PX, BOTTOM_PX, BBOX_*, SIZE, FADE) identiques.
-  - *Décisions :* uniquement les 25 exports de `three.min.js` (icosaèdre construit à la main, halo = sprite additif, grille = LineSegments, aucun bloom/composer) ; 3 anneaux cyan/vert/orange avec satellites ; couleurs de grappe fixes ; liens ancrés sur le cœur (Bézier quadratique) ; icônes dessinées en Canvas 2D ; sous-titres de rôle sans métrique inventée (`NODE_ROLES`) ; étiquettes fond .44 / opacité .6 (inchangé) ; mode `reduced` : frame statique redessinée au resize et au changement de thème ; `init()` idempotent et `build()` réinitialise `links`/`orbitalRings`.
