@@ -154,6 +154,7 @@ export function createBreachApp(env){
   }
 
   function handleKey(e){
+    if(e.defaultPrevented) return; // déjà traité par le listener de la grille
     if(e.key==="Escape"){
       e.preventDefault();
       if(status==="running") pause(); else resume();

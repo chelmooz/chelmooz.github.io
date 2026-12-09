@@ -244,8 +244,8 @@ export function createSnakeApp(env) {
         snakeState.direction = DIR_NAME(nd);
       }
     } else if (k === " " || k === "Escape") {
-      // Espace/Échap : ne pas intercepter si le bouton Start a le focus (activation native)
-      if (k === " " && ae?.tagName === "BUTTON" && ae.id === "sk-start") return;
+      // Espace/Échap : ne pas intercepter si un bouton a le focus (activation native)
+      if (k === " " && ae?.tagName === "BUTTON") return;
       e.preventDefault();
       if (!e.repeat) togglePlay();
     }
