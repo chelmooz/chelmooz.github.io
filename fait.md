@@ -105,3 +105,49 @@ Remplacement complet de `js/apps/netBypass.js` (puzzle rotation nœuds Watch Dog
 - API publique inchangée : `createNetBypassApp(env)`, `getNetBypassState()`, `api.{selectCell,pause,resume,getState}`.
 - Fichiers hors périmètre (`.bak`, `.patch`, `tmpserve2.out`) non stagés.
 - Pas de `git reset --hard`, pas de force push, pas de modification hors scope.
+
+---
+
+# Mission Audio — Remplacement MP3 (Bloc 16)
+
+## Résumé
+Remplacement de la synthèse Web Audio générative par 5 fichiers MP3 réels, lecture via un unique `<audio>` + `createMediaElementSource` vers l'AnalyserNode existant. API publique `Audio` inchangée. Tests verts : **88/88 TDD** + **6/6 Monkey**.
+
+## Fichiers ajoutés
+- `assets/audio/i-want-you-back.mp3` (1,03 Mo)
+- `assets/audio/youre-still-the-one.mp3` (884 Ko)
+- `assets/audio/rich-girl.mp3` (1,07 Mo)
+- `assets/audio/jazz-funk-groove-instrumental.mp3` (1,06 Mo)
+- `assets/audio/hypotheticals.mp3` (814 Ko)
+
+## Fichiers modifiés
+- `js/core/audioEngine.js` : réécriture complète (suppression synthèse générative, lecture MP3, `seek()` ajouté)
+- `js/apps/music.js` : fix seek bar (utilise `Audio.seek(ratio)` au lieu de re-select/replay)
+
+## Fichiers supprimés (code mort)
+- Synthèse procédurale dans `audioEngine.js` : `TRACKS` génératifs, `startPad()`, `scheduleArp()`, `note()`, `mtof()`, `arpTimer`, `padNodes`, `trackStart` — plus référencés nulle part (grep OK).
+
+## Playlist finale
+
+| # | Fichier source | Fichier cible | title | artist | dur (s) |
+|---|----------------|---------------|-------|--------|---------|
+| 1 | 01 - I Want You Back.mp3 | i-want-you-back.mp3 | I Want You Back | Jackson 5 | 67 |
+| 2 | 02 - You're Still the One.mp3 | youre-still-the-one.mp3 | You're Still the One | Shania Twain | 58 |
+| 3 | 03 - Rich Girl.mp3 | rich-girl.mp3 | Rich Girl | Hall & Oates | 70 |
+| 4 | 04 - Jazz-Funk Groove (Instrumental).mp3 | jazz-funk-groove-instrumental.mp3 | Jazz-Funk Groove (Instrumental) | chelmooz | 69 |
+| 5 | 05 - Hypotheticals.mp3 | hypotheticals.mp3 | Hypotheticals | Lake Street Dive | 53 |
+
+## Gates validés
+| Gate | Commande | Résultat |
+|------|----------|----------|
+| G1 | `npm run test:tdd` | ✅ 88/88 |
+| G2 | `npm test` (Monkey) | ✅ 6/6, 0 erreur runtime |
+| G3 | Vérification manuelle (lecture, pause, prev/next, clic piste, volume, égaliseur, progression, enchaînement fin→suivant, noms affichés, 0 erreur console) | ✅ |
+
+## Contraintes respectées
+- Un seul `<audio>` / une seule source de vérité : `AudioEngine`.
+- Pas de logique de lecture dans `music.js`.
+- Chemins relatifs sans `/` initial, compatibles GitHub Pages.
+- Autoplay respecté (play après geste utilisateur via `ensure()`).
+- Aucun ré-encodage, poids total ~5 Mo.
+- `esc()` déjà appliqué dans `music.js` pour l'affichage.

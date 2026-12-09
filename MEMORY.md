@@ -1,10 +1,10 @@
 # MEMORY.md — Mémoire Globale du Projet
 
 ## État Actuel
-- **Dernier bloc validé :** Blocs 0 → 15 (portfolio + intégration CV + Contact/Mail + Jeux reconstruits)
+- **Dernier bloc validé :** Blocs 0 → 16 (portfolio + intégration CV + Contact/Mail + Jeux reconstruits + Audio MP3)
 - **Prochain bloc :** — (maintenance / itérations visuelles)
 - **Architecture active :** modules ES (`js/core`, `js/ui`, `js/apps`) + composition root `js/main.js`.
-- **Vérification :** `npm test` → TDD **69/69**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
+- **Vérification :** `npm test` → TDD **88/88**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
 - **Déploiement :** GitHub Pages → https://chelmooz.github.io/ (dépôt public `chelmooz/chelmooz.github.io`, `main`, racine).
 
 ## Journal Incrémental des Blocs
@@ -77,5 +77,18 @@
      - **Breach Protocol (NETTECH)** : matrice 5×5/6×6/7×7 selon difficulté ; 3 difficultés EASY/NORMAL/HARD avec paramètres distincts (taille, buffer, temps, séquences) ; navigation clavier complète (flèches, Entrée, Espace, Escape) ; focus visuel `.focused` sur cellules valides ; animations CSS `pulse-select` (sélection), `daemon-install` (validation) ; 3 difficultés paramétrées ; HUD NETTECH fidèle.
      - **NetBypass (ctOS profiler)** : 3 missions LAN/DHCP, VLAN/ACL, DMZ/VPN ; topologie SVG interactive 960×470 ; navigation spatiale clavier (flèches) + focus `.focused` ; Échap pour pause/reprise ; TSSR réel : DHCP (bail IP simulé), VLAN (restrictions inter-VLAN via routeur L3), ACL (injection firewall), VPN (tunnel conditionne accès VLAN 30), TTL (expiration session 90/75/60s) ; feedback visuel `.visited` glow, `.active` liens cyan, `.selected` orange, `.focused` cyan.
      - **VPN State Machine** : gestion complète du cycle de vie du tunnel — `inactive` → `negotiating` (1,5s) → `established` ; `vpnActive=false` pendant négociation, `true` seulement après établissement ; pause/reprise préserve le temps restant de négociation ; annulation propre du timeout à la fermeture, redémarrage, changement de niveau ; VLAN 30 inaccessible tant que tunnel non établi.
-     - Styles dans `css/games-rebuild.css` (NETTECH jaune/vert, ctOS cyan/bleu) + responsive <650px.
-     - Tests TDD 69/69 + Monkey 6/6 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.
+      - Styles dans `css/games-rebuild.css` (NETTECH jaune/vert, ctOS cyan/bleu) + responsive <650px.
+      - Tests TDD 69/69 + Monkey 6/6 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.
+
+- **Bloc 16 — Audio MP3 (remplace synthèse générative)**
+  - *Fichiers :* `js/core/audioEngine.js`, `js/apps/music.js`, `assets/audio/*.mp3` (5 fichiers), `tests/{tdd-suite,monkey}.js`.
+  - *Contrats exposés :* `Audio.seek(ratio)` ajouté ; API publique inchangée (`play/pause/toggle/next/prev/select/sfx/setMuted/setVolume/energy/spectrum/progress/playing/muted/track/tracks/index/unlock`).
+  - *Décisions & leçons :*
+    - Remplacement synthèse Web Audio (pad + arpèges) par 5 MP3 réels (~5 Mo total).
+    - Un unique `HTMLAudioElement` + `createMediaElementSource` vers l'`AnalyserNode` existant → `spectrum()`, `energy()`, `progress()` conservés.
+    - `seek(ratio)` exposé pour la barre de progression (fix music.js `#wa-seek`).
+    - `loadedmetadata` lit la durée réelle ; `dur` dans `TRACKS` comme fallback.
+    - Autoplay respecté : `ensure()` vérifie `userActivation` avant de créer le contexte.
+    - SFX (click, open, close, etc.) inchangés (synthèse ponctuelle).
+    - Anciens `TRACKS` génératifs, `startPad()`, `scheduleArp()`, `note()`, `mtof()`, `arpTimer`, `padNodes`, `trackStart` supprimés (grep : plus référencés).
+    - Tests TDD 88/88 + Monkey 6/6 verts ; 0 erreur runtime.

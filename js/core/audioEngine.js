@@ -1,6 +1,6 @@
 /**
  * js/core/audioEngine.js — Moteur audio unique (Topbar + Widget + Winamp + GLSL).
- * Synthèse Web Audio générative (aucun asset) : pad + arpège, SFX d'interface, mute.
+ * Lecture de fichiers MP3 via un unique <audio> + AnalyserNode pour spectrum/volume.
  * AudioContext créé paresseusement au premier geste utilisateur.
  */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -14,22 +14,19 @@ export function createAudio(options = {}) {
   let master = null;
   let analyser = null;
   let freq = null;
+  let audioEl = null;
+  let mediaSource = null;
   let muted = storage ? !!storage.get("muted", false) : false;
   let playing = false;
   let trackIdx = 0;
-  let arpTimer = null;
-  let padNodes = [];
-  let trackStart = 0;
 
   const TRACKS = [
-    { title: "Nebula Drift", artist: "chelmooz · generative", bpm: 72, scale: [0, 3, 5, 7, 10], root: 57, wave: "sawtooth", dur: 32 },
-    { title: "Silicon Pulse", artist: "chelmooz · generative", bpm: 96, scale: [0, 2, 4, 7, 9], root: 62, wave: "square", dur: 28 },
-    { title: "Agent Loop", artist: "chelmooz · generative", bpm: 84, scale: [0, 3, 5, 6, 10], root: 55, wave: "triangle", dur: 30 },
-    { title: "Local Minds", artist: "chelmooz · generative", bpm: 64, scale: [0, 2, 3, 7, 8], root: 50, wave: "sawtooth", dur: 34 },
-    { title: "RAG Horizon", artist: "chelmooz · generative", bpm: 104, scale: [0, 2, 4, 5, 9], root: 64, wave: "square", dur: 26 },
+    { title: "I Want You Back", artist: "Jackson 5", dur: 67, src: "assets/audio/i-want-you-back.mp3" },
+    { title: "You're Still the One", artist: "Shania Twain", dur: 58, src: "assets/audio/youre-still-the-one.mp3" },
+    { title: "Rich Girl", artist: "Hall & Oates", dur: 70, src: "assets/audio/rich-girl.mp3" },
+    { title: "Jazz-Funk Groove (Instrumental)", artist: "chelmooz", dur: 69, src: "assets/audio/jazz-funk-groove-instrumental.mp3" },
+    { title: "Hypotheticals", artist: "Lake Street Dive", dur: 53, src: "assets/audio/hypotheticals.mp3" },
   ];
-
-  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
   function ensure() {
     if (ctx) return true;
@@ -46,6 +43,19 @@ export function createAudio(options = {}) {
       freq = new Uint8Array(analyser.frequencyBinCount);
       master.connect(analyser);
       analyser.connect(ctx.destination);
+
+      audioEl = new Audio();
+      audioEl.preload = "metadata";
+      audioEl.crossOrigin = "anonymous";
+      mediaSource = ctx.createMediaElementSource(audioEl);
+      mediaSource.connect(master);
+
+      audioEl.addEventListener("ended", () => {
+        if (playing) next();
+      });
+      audioEl.addEventListener("error", () => {
+        if (bus) bus.emit("audio:state", { playing: false, track: TRACKS[trackIdx], error: true });
+      });
       return true;
     } catch {
       return false;
@@ -56,102 +66,27 @@ export function createAudio(options = {}) {
     if (ctx && ctx.state === "suspended") ctx.resume();
   }
 
-  function stopPad() {
-    padNodes.forEach((n) => {
-      try {
-        if (n.stop) n.stop();
-        n.disconnect();
-      } catch {
-        /* noop */
-      }
-    });
-    padNodes = [];
-  }
-
-  function startPad() {
-    stopPad();
-    const tr = TRACKS[trackIdx];
-    const filt = ctx.createBiquadFilter();
-    filt.type = "lowpass";
-    filt.frequency.value = 900;
-    filt.Q.value = 0.7;
-    const pg = ctx.createGain();
-    pg.gain.value = 0;
-    filt.connect(pg);
-    pg.connect(master);
-    pg.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 2);
-    [0, 7, 12].forEach((iv, i) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.value = mtof(tr.root + iv - 12);
-      o.detune.value = (i - 1) * 6;
-      const g = ctx.createGain();
-      g.gain.value = 0.33;
-      o.connect(g);
-      g.connect(filt);
-      o.start();
-      padNodes.push(o, g);
-    });
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.08;
-    const lg = ctx.createGain();
-    lg.gain.value = 380;
-    lfo.connect(lg);
-    lg.connect(filt.frequency);
-    lfo.start();
-    padNodes.push(lfo, lg, filt, pg);
-  }
-
-  function note(midi, t, dur, type, vol) {
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.value = mtof(midi);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    const f = ctx.createBiquadFilter();
-    f.type = "lowpass";
-    f.frequency.value = 2600;
-    o.connect(f);
-    f.connect(g);
-    g.connect(master);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-  }
-
-  function scheduleArp() {
-    if (arpTimer) clearInterval(arpTimer);
-    const tr = TRACKS[trackIdx];
-    const beat = 60 / tr.bpm;
-    let step = 0;
-    arpTimer = setInterval(() => {
-      if (!playing || !ctx || muted) return;
-      const t = ctx.currentTime + 0.03;
-      const deg = tr.scale[step % tr.scale.length];
-      const oct = Math.floor(step / tr.scale.length) % 2;
-      note(tr.root + deg + oct * 12, t, beat * 0.9, tr.wave, 0.09);
-      if (step % 4 === 0) note(tr.root - 24, t, beat * 1.6, "sine", 0.12);
-      step++;
-    }, beat * 1000 * 0.5);
-  }
-
   function play() {
     if (!ensure()) return false;
+    const tr = TRACKS[trackIdx];
+    audioEl.src = tr.src;
+    audioEl.currentTime = 0;
+    const promise = audioEl.play();
+    if (promise) {
+      promise.catch(() => {
+        playing = false;
+        if (bus) bus.emit("audio:state", { playing: false, track: tr });
+      });
+    }
     resume();
     playing = true;
-    trackStart = ctx.currentTime;
-    startPad();
-    scheduleArp();
-    if (bus) bus.emit("audio:state", { playing: true, track: TRACKS[trackIdx] });
+    if (bus) bus.emit("audio:state", { playing: true, track: tr });
     return true;
   }
 
   function pause() {
     playing = false;
-    stopPad();
-    if (arpTimer) clearInterval(arpTimer);
-    arpTimer = null;
+    if (audioEl) audioEl.pause();
     if (bus) bus.emit("audio:state", { playing: false, track: TRACKS[trackIdx] });
   }
 
@@ -164,7 +99,6 @@ export function createAudio(options = {}) {
     trackIdx = (i + TRACKS.length) % TRACKS.length;
     if (playing) play();
     else if (bus) bus.emit("audio:state", { playing: false, track: TRACKS[trackIdx] });
-    trackStart = ctx ? ctx.currentTime : 0;
   }
 
   function next() {
@@ -205,6 +139,7 @@ export function createAudio(options = {}) {
 
   function setVolume(v) {
     if (master && !muted) master.gain.linearRampToValueAtTime(v * 0.5, (ctx ? ctx.currentTime : 0) + 0.1);
+    if (audioEl) audioEl.volume = v;
   }
 
   function energy() {
@@ -229,12 +164,17 @@ export function createAudio(options = {}) {
   }
 
   function progress() {
-    if (!ctx || !playing) return 0;
-    return ((ctx.currentTime - trackStart) % TRACKS[trackIdx].dur) / TRACKS[trackIdx].dur;
+    if (!audioEl || !audioEl.duration || !playing) return 0;
+    return audioEl.currentTime / audioEl.duration;
+  }
+
+  function seek(ratio) {
+    if (!audioEl || !audioEl.duration) return;
+    audioEl.currentTime = clamp(ratio, 0, 1) * audioEl.duration;
   }
 
   return {
-    play, pause, toggle, next, prev, select, sfx, setMuted, setVolume, energy, spectrum, progress,
+    play, pause, toggle, next, prev, select, sfx, setMuted, setVolume, energy, spectrum, progress, seek,
     get playing() { return playing; },
     get muted() { return muted; },
     get track() { return TRACKS[trackIdx]; },

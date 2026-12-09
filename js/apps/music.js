@@ -53,10 +53,8 @@ export function createMusicApp(env) {
       });
       $("#wa-seek", body).addEventListener("click", (e) => {
         const r = e.currentTarget.getBoundingClientRect();
-        clamp((e.clientX - r.left) / r.width, 0, 1);
-        Audio.select(Audio.index);
-        Audio.play();
-        refresh();
+        const ratio = clamp((e.clientX - r.left) / r.width, 0, 1);
+        Audio.seek(ratio);
       });
 
       const offState = bus.on("audio:state", refresh);
