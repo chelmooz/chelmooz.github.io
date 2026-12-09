@@ -214,8 +214,7 @@ export function createSnakeApp(env) {
   }
 
   const KEYS = {
-    arrowup: { x: 0, y: -1 }, arrowdown: { x: 0, y: 1 }, arrowleft: { x: -1, y: 0 }, arrowright: { x: 1, y: 0 },
-    w: { x: 0, y: -1 }, s: { x: 0, y: 1 }, a: { x: -1, y: 0 }, d: { x: 1, y: 0 }, z: { x: 0, y: -1 }, q: { x: -1, y: 0 },
+    z: { x: 0, y: -1 }, q: { x: -1, y: 0 }, s: { x: 0, y: 1 }, d: { x: 1, y: 0 },
   };
 
   function onKey(e) {
@@ -306,8 +305,8 @@ export function createSnakeApp(env) {
   return {
     icon: "snake",
     color: "linear-gradient(135deg,#a3e635,#22d3ee)",
-    w: 440,
-    h: 520,
+    w: 400,
+    h: 500,
     api,
     applyOptions: reset,
     render(b) {

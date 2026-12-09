@@ -254,5 +254,5 @@ export function createBreachApp(env){
     };
   }
 
-  return {icon:"breach",color:"linear-gradient(135deg,#d5ff3f,#72a51c)",w:760,h:650,render,getState:getBreachState,api};
+  return {icon:"breach",color:"linear-gradient(135deg,#d5ff3f,#72a51c)",w:760,h:540,render,getState:getBreachState,api};
 }

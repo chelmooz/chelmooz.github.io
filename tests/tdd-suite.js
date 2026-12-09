@@ -177,7 +177,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function openApp(ctx, id, opts) {
   ctx.win.__OS__.wm.open(id, opts);
   await wait(90);
-  return ctx.doc.querySelector(`[data-window="${id}"]`);
+  // Une fenêtre fermée peut rester dans le DOM le temps de son retrait : prendre la plus récente.
+  const all = ctx.doc.querySelectorAll(`[data-window="${id}"]`);
+  return all[all.length - 1] || null;
 }
 function flattenKeys(obj, prefix = "", out = []) {
   for (const [k, v] of Object.entries(obj)) {
@@ -864,67 +866,192 @@ test(14, "i18n : nouvelles clés desktop présentes (FR/EN)", async (ctx) => {
 test(15, "Breach Protocol : pause et reprise conservent l'état", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "breach");
-  
-  // Démarrer une partie
-  w.querySelector("#bp-start").click();
-  await wait(50);
-  let s = os.breach.getState();
-  expect(s.status).toBe("running");
-  expect(s.timeRemaining).toBeLessThanOrEqual(35);
-  expect(s.buffer.length).toBe(0);
-  expect(s.score).toBe(0);
-  const timeBeforePause = s.timeRemaining;
-  const scoreBeforePause = s.score;
-  
-  // Mettre en pause
-  w.querySelector("#bp-grid").focus();
-  w.querySelector("#bp-grid").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-  await wait(50);
-  s = os.breach.getState();
-  expect(s.status).toBe("paused");
-  expect(s.timeRemaining).toBe(timeBeforePause);
-  expect(s.score).toBe(scoreBeforePause);
-  expect(s.buffer.length).toBe(0);
-  
-  // Reprendre
-  w.querySelector("#bp-grid").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-  await wait(50);
-  s = os.breach.getState();
-  expect(s.status).toBe("running");
-  expect(s.timeRemaining).toBeLessThanOrEqual(timeBeforePause);
-  expect(s.score).toBe(scoreBeforePause);
-  expect(s.buffer.length).toBe(0);
-  
-  closeApp(ctx, "breach");
+  try {
+    // Démarrer une partie
+    w.querySelector("#bp-start").click();
+    await wait(50);
+    let s = os.breach.getState();
+    expect(s.status).toBe("running");
+    expect(s.timeRemaining).toBeLessThanOrEqual(35);
+    expect(s.buffer.length).toBe(0);
+    expect(s.score).toBe(0);
+    const timeBeforePause = s.timeRemaining;
+    const scoreBeforePause = s.score;
+
+    // Mettre en pause
+    w.querySelector("#bp-grid").focus();
+    w.querySelector("#bp-grid").dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(50);
+    s = os.breach.getState();
+    expect(s.status).toBe("paused");
+    expect(s.timeRemaining).toBe(timeBeforePause);
+    expect(s.score).toBe(scoreBeforePause);
+    expect(s.buffer.length).toBe(0);
+
+    // Reprendre
+    w.querySelector("#bp-grid").dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(50);
+    s = os.breach.getState();
+    expect(s.status).toBe("running");
+    expect(s.timeRemaining).toBeLessThanOrEqual(timeBeforePause);
+    expect(s.score).toBe(scoreBeforePause);
+    expect(s.buffer.length).toBe(0);
+  } finally {
+    closeApp(ctx, "breach");
+  }
 });
 
 test(15, "Breach Protocol : difficulté EASY/NORMAL/HARD changent les paramètres", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "breach");
-  
-  // Par défaut NORMAL
-  let s = os.breach.getState();
-  expect(s.difficulty).toBe("NORMAL");
-  expect(s.timeRemaining).toBe(35);
-  
-  // Changer en EASY
-  const diffSelect = w.querySelector("#bp-difficulty");
-  diffSelect.value = "EASY";
-  diffSelect.dispatchEvent(new Event("change"));
-  await wait(50);
-  s = os.breach.getState();
-  expect(s.difficulty).toBe("EASY");
-  expect(s.timeRemaining).toBe(45);
-  
-  // Changer en HARD
-  diffSelect.value = "HARD";
-  diffSelect.dispatchEvent(new Event("change"));
-  await wait(50);
-  s = os.breach.getState();
-  expect(s.difficulty).toBe("HARD");
-  expect(s.timeRemaining).toBe(25);
-  
-  closeApp(ctx, "breach");
+  try {
+    // Par défaut NORMAL
+    let s = os.breach.getState();
+    expect(s.difficulty).toBe("NORMAL");
+    expect(s.timeRemaining).toBe(35);
+
+    // Changer en EASY
+    const diffSelect = w.querySelector("#bp-difficulty");
+    diffSelect.value = "EASY";
+    diffSelect.dispatchEvent(new Event("change"));
+    await wait(50);
+    s = os.breach.getState();
+    expect(s.difficulty).toBe("EASY");
+    expect(s.timeRemaining).toBe(45);
+
+    // Changer en HARD
+    diffSelect.value = "HARD";
+    diffSelect.dispatchEvent(new Event("change"));
+    await wait(50);
+    s = os.breach.getState();
+    expect(s.difficulty).toBe("HARD");
+    expect(s.timeRemaining).toBe(25);
+  } finally {
+    closeApp(ctx, "breach");
+  }
+});
+
+test(15, "Breach Protocol : une flèche déplace le focus sans sélectionner", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  try {
+    w.querySelector("#bp-start").click();
+    await wait(100);
+
+    const s0 = os.breach.getState();
+    expect(s0.status).toBe("running");
+    expect(s0.focusRow).toBe(0);
+    expect(s0.focusCol).toBe(0);
+    expect(s0.buffer.length).toBe(0);
+
+    const grid = w.querySelector("#bp-grid");
+    grid.focus();
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await wait(50);
+
+    const s1 = os.breach.getState();
+    expect(s1.buffer.length).toBe(0);
+    // Au départ (ligne 0, axe horizontal), ArrowRight doit déplacer le focus sur la ligne 0
+    expect(s1.focusRow).toBe(0);
+    expect(s1.focusCol).toBe(1);
+  } finally {
+    closeApp(ctx, "breach");
+  }
+});
+
+test(15, "Breach Protocol : Entrée sélectionne la case focusée", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  try {
+    w.querySelector("#bp-start").click();
+    await wait(100);
+
+    const grid = w.querySelector("#bp-grid");
+    grid.focus();
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await wait(50);
+
+    const before = os.breach.getState();
+    expect(before.buffer.length).toBe(0);
+    expect(before.focusCol > 0).toBe(true);
+
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await wait(100);
+
+    const after = os.breach.getState();
+    expect(after.buffer.length).toBe(1);
+  } finally {
+    closeApp(ctx, "breach");
+  }
+});
+
+test(15, "Breach Protocol : Échap = paused", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  try {
+    w.querySelector("#bp-start").click();
+    await wait(100);
+
+    const running = os.breach.getState();
+    expect(running.status).toBe("running");
+
+    const grid = w.querySelector("#bp-grid");
+    grid.focus();
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(50);
+
+    const paused = os.breach.getState();
+    expect(paused.status).toBe("paused");
+    const timeAtPause = paused.timeRemaining;
+
+    await wait(200);
+    const pausedLater = os.breach.getState();
+    expect(pausedLater.status).toBe("paused");
+    expect(pausedLater.timeRemaining).toBe(timeAtPause);
+  } finally {
+    closeApp(ctx, "breach");
+  }
+});
+
+test(15, "Breach Protocol : chrono immobile avant le premier code", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  try {
+    // Attendre que l'app soit pleinement initialisée
+    await wait(200);
+
+    // Avant de démarrer, le chrono ne doit pas bouger
+    let s0 = os.breach.getState();
+    expect(s0.status).toBe("idle");
+    const t0 = s0.timeRemaining;
+
+    await wait(200);
+
+    const s1 = os.breach.getState();
+    expect(s1.timeRemaining).toBe(t0);
+
+    // Démarrer
+    w.querySelector("#bp-start").click();
+    await wait(100);
+
+    const s2 = os.breach.getState();
+    expect(s2.status).toBe("running");
+
+    // Partie lancée mais aucun code choisi : le chrono reste immobile
+    await wait(1200);
+    expect(os.breach.getState().timeRemaining).toBe(t0);
+
+    // Premier code choisi : le chrono démarre (timeRemaining est arrondi à l'entier supérieur)
+    const first = w.querySelector(".bp-code.valid");
+    expect(!!first).toBe(true);
+    first.click();
+    await wait(1300);
+
+    const s3 = os.breach.getState();
+    expect(s3.timeRemaining).toBeLessThan(t0);
+  } finally {
+    closeApp(ctx, "breach");
+  }
 });
 
 test(15, "NetBypass : mission 3 VPN — accès VPN-GW puis tunnel", async (ctx) => {
@@ -1217,44 +1344,45 @@ test(15, "NetBypass : pause pendant la négociation", async (ctx) => {
 test(15, "Breach Protocol : non-régression pause/reprise", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "breach");
-  
-  // Démarrer une partie
-  w.querySelector("#bp-start").click();
-  await wait(50);
-  
-  // Faire quelques sélections
-  const grid = w.querySelector("#bp-grid");
-  const cell0 = grid.querySelector('[data-row="0"][data-col="1"]');
-  if (cell0) cell0.click();
-  await wait(50);
-  
-  const cell1 = grid.querySelector('[data-row="1"][data-col="1"]');
-  if (cell1) cell1.click();
-  await wait(50);
-  
-  // Mettre en pause
-  grid.focus();
-  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-  await wait(50);
-  
-  let s = os.breach.getState();
-  expect(s.status).toBe("paused");
-  const timePaused = s.timeRemaining;
-  const scorePaused = s.score;
-  const bufferPaused = [...s.buffer];
-  
-  // Reprendre
-  grid.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-  await wait(50);
-  
-  const s2 = os.breach.getState();
-  expect(s2.status).toBe("running");
-  expect(s2.timeRemaining).toBe(timePaused);
-  expect(s2.score).toBe(scorePaused);
-  expect(s2.buffer).toEqual(bufferPaused);
-  expect(s2.targets.map(t => t.completed)).toEqual(s.targets.map(t => t.completed));
-  
-  closeApp(ctx, "breach");
+  try {
+    // Démarrer une partie
+    w.querySelector("#bp-start").click();
+    await wait(50);
+
+    // Faire quelques sélections
+    const grid = w.querySelector("#bp-grid");
+    const cell0 = grid.querySelector('[data-row="0"][data-col="1"]');
+    if (cell0) cell0.click();
+    await wait(50);
+
+    const cell1 = grid.querySelector('[data-row="1"][data-col="1"]');
+    if (cell1) cell1.click();
+    await wait(50);
+
+    // Mettre en pause
+    grid.focus();
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(50);
+
+    let s = os.breach.getState();
+    expect(s.status).toBe("paused");
+    const timePaused = s.timeRemaining;
+    const scorePaused = s.score;
+    const bufferPaused = [...s.buffer];
+
+    // Reprendre
+    grid.dispatchEvent(new ctx.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(50);
+
+    const s2 = os.breach.getState();
+    expect(s2.status).toBe("running");
+    expect(s2.timeRemaining).toBe(timePaused);
+    expect(s2.score).toBe(scorePaused);
+    expect(s2.buffer).toEqual(bufferPaused);
+    expect(s2.targets.map(t => t.completed)).toEqual(s.targets.map(t => t.completed));
+  } finally {
+    closeApp(ctx, "breach");
+  }
 });
 
 test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", async (ctx) => {
@@ -1432,17 +1560,65 @@ test(10, "Snake : direction ne se reverse pas sur touche opposée", async (ctx) 
   api.start();
   await wait(50);
   
-  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  // q = gauche (opposé à right), ne doit pas inverser
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "q", bubbles: true }));
   await wait(50);
   
   const state = api.getState();
   expect(state.nextDirection).toBe("right");
   
-  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  // z = haut (perpendiculaire à right), doit fonctionner
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "z", bubbles: true }));
   await wait(50);
   
   const state2 = api.getState();
   expect(state2.nextDirection).toBe("up");
+  
+  closeApp(ctx, "snake");
+});
+
+test(10, "Snake : z q s d dirigent ; flèches, w et a sans effet", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "snake");
+  const api = os.apps.snake.api;
+  
+  api.start();
+  await wait(50);
+  
+  // z = up
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "z", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("up");
+  
+  // s = down
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("down");
+  
+  // q = left
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "q", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("left");
+  
+  // d = right
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("right");
+  
+  // Flèches : sans effet
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("right");
+  
+  // w = sans effet (ancien up)
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "w", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("right");
+  
+  // a = sans effet (ancien left)
+  ctx.win.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  await wait(50);
+  expect(api.getState().nextDirection).toBe("right");
   
   closeApp(ctx, "snake");
 });

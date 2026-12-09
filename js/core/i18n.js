@@ -9,7 +9,7 @@ export const DICTS = {
     apps: { profil: "Profil", explorer: "Documents", terminal: "Terminal", music: "Musique", contact: "Contact", breach: "Breach Protocol", netbypass: "NetBypass", snake: "Snake", settings: "Réglages", links: "Liens" },
     open: "Ouvrir", close: "Fermer", minimize: "Réduire", maximize: "Agrandir", restore: "Restaurer",
     score: "Score", best: "Record", start: "Jouer", pause: "Pause", resume: "Reprendre", restart: "Rejouer", gameover: "Game Over",
-    snakeHint: "Flèches / WASD · Espace = pause", newBest: "Nouveau record !",
+    snakeHint: "ZQSD · Espace = pause", newBest: "Nouveau record !",
     settings: "Réglages", theme: "Thème GLSL", language: "Langue", perf: "Performances", perfMax: "Qualité max", perfEco: "Éco",
     animations: "Animations", animAll: "Toutes", animReduced: "Réduites", sounds: "Sons de l'interface", volume: "Volume",
     glow: "Lueur", speed: "Vitesse", turbulence: "Turbulence", reset: "Réinitialiser", randomize: "Aléatoire",
