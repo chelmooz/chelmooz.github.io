@@ -39,5 +39,5 @@
 - [x] **Bloc 16** : Audio MP3 (remplace synthèse générative)
    - Preuve : `js/core/audioEngine.js`, `js/apps/music.js`, `assets/audio/*.mp3` (5 fichiers) · TDD 88/88 + Monkey 6/6 + seek bar fix
 - [x] **Bloc 17** : Couche three.js (infraLayer) par-dessus GLSL
-   - Preuve : `js/core/infraLayer.js`, `js/vendor/three.min.js`, `js/main.js`, `index.html`, `css/layout.css` · TDD 96/98 (2 échecs Snake pré-existants) + Monkey 7/7 · canvas dédié, rendu via glsl:frame, fallback WebGL, lazy load, ~150 Ko gzippé
-   - Ajustement layout : `computeLayout()` pure exportée, BBOX 35×15.8 centre (0,-1.6), `FADE=0.6` transparence globale, 5 tests computeLayout + 1 test BBox ajoutés
+   - Preuve : `js/core/infraLayer.js`, `js/vendor/three.min.js`, `js/main.js`, `index.html`, `css/layout.css` · TDD 96/98 (2 échecs Snake pré-existants, vérifiés sur 47726b2) + Monkey 7/7 · canvas dédié, rendu via glsl:frame, fallback WebGL, lazy load, ~150 Ko gzippé
+   - Ajustement layout v2 : `computeLayout()` pure exportée, BBOX 35×15.8 centre (0,-1.6), `SIZE=0.9` (-10%), `FADE=0.48` (+20% transparence), centrage horizontal (ignore widgets), étiquettes opacity 0.6, fond pill .44, 6 tests computeLayout/BBox ajoutés

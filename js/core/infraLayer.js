@@ -19,7 +19,8 @@ const BBOX_W = 35;
 const BBOX_H = 15.8;
 const BBOX_CX = 0;
 const BBOX_CY = -1.6;
-const FADE = 0.6;
+const SIZE = 0.9;
+const FADE = 0.48;
 
 const CLUSTERS = [
   { id: "agents", label: "AGENTS", sub: "MCP · OpenCode", at: [-8.5, 0.4], nodes: [["Claude", -14.5, 5.8], ["OpenCode", -15, 0.4], ["Ollama", -14.5, -5]] },
@@ -27,12 +28,12 @@ const CLUSTERS = [
   { id: "infra", label: "INFRA LOCALE", sub: "bare-metal", at: [0, -5.6], nodes: [["Proxmox", -6.5, -9], ["BC-250", 0, -9], ["Xeon + RTX", 6.5, -9]] },
 ];
 
-export function computeLayout({ w, h, rightPx }) {
+export function computeLayout({ w, h }) {
   const u = VIEW_H / h;
-  const freeW = (w - rightPx) * u;
+  const freeW = w * u;
   const freeH = (h - TOP_PX - BOTTOM_PX) * u;
-  const scale = Math.min(1, freeW / BBOX_W, freeH / BBOX_H);
-  const x = -(rightPx / 2) * u - BBOX_CX * scale;
+  const scale = Math.min(1, freeW / BBOX_W, freeH / BBOX_H) * SIZE;
+  const x = -BBOX_CX * scale;
   const y = ((BOTTOM_PX - TOP_PX) / 2) * u - BBOX_CY * scale;
   return { scale, x, y };
 }
@@ -41,7 +42,7 @@ function pillTexture(text, sub, accent) {
   const c = document.createElement("canvas");
   c.width = 512; c.height = sub ? 128 : 96;
   const g = c.getContext("2d");
-  g.fillStyle = "rgba(14,16,22,.55)";
+  g.fillStyle = "rgba(14,16,22,.44)";
   g.strokeStyle = accent;
   g.lineWidth = 3;
   g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, 28); g.fill(); g.stroke();
@@ -69,7 +70,7 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
 
   function addLabel(group, text, sub, x, y, h, accent) {
     const { tex, ratio } = pillTexture(text, sub, accent);
-    const spr = new Sprite(track(new SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0.75 })));
+    const spr = new Sprite(track(new SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0.6 })));
     spr.scale.set(h * ratio, h, 1);
     spr.position.set(x, y, 0);
     spr.renderOrder = 2;
@@ -152,9 +153,7 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
     camera.updateProjectionMatrix();
 
-    const widgetsEl = document.getElementById("widgets");
-    const rightPx = (widgetsEl && getComputedStyle(widgetsEl).display !== "none") ? 268 : 0;
-    const { scale, x, y } = computeLayout({ w, h, rightPx });
+    const { scale, x, y } = computeLayout({ w, h });
     const world = scene.userData.world;
     world.scale.setScalar(scale);
     world.position.set(x, y, 0);
