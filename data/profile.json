@@ -1,0 +1,113 @@
+{
+  "name": "Michel Husson",
+  "role": "AI Engineering & Local AI Infrastructure",
+  "location": "Marseille, France",
+  "availability": "Disponible · ouvert aux opportunités",
+  "workMode": "Télétravail / Présentiel",
+  "license": "Permis B",
+  "metrics": {
+    "tests": 830,
+    "experience": "58→87",
+    "repos": 7
+  },
+  "bio": [
+    "Ingénieur orienté IA locale et systèmes autonomes : LLM, RAG (pgvector, Qdrant), systèmes multi-agents, FastAPI en architecture Ports-Adaptateurs (SOLID).",
+    "830+ tests Pytest, audits Go/NoGo, bare-metal (AMD BC-250, GPU NVIDIA & AMD)."
+  ],
+  "projects": [
+    {
+      "name": "maieutik",
+      "description": "Génération de code Rust via LLM",
+      "language": "Rust",
+      "stars": 0,
+      "url": "https://github.com/chelmooz/maieutik",
+      "tags": ["LLM", "Rust", "Code Generation"]
+    },
+    {
+      "name": "agentic-os",
+      "description": "OS multi-agents autonomes",
+      "language": "HTML",
+      "stars": 0,
+      "url": "https://github.com/chelmooz/agentic-os",
+      "tags": ["Multi-Agent", "OS", "Autonomous"]
+    },
+    {
+      "name": "Projet-JARVIS",
+      "description": "Assistant local multi-agents",
+      "language": "Python",
+      "stars": 1,
+      "url": "https://github.com/chelmooz/Projet-JARVIS",
+      "tags": ["Python", "Multi-Agent", "Local AI"]
+    },
+    {
+      "name": "AMD-BC-250-at-his-Best",
+      "description": "Optimisation IA sur AMD BC-250",
+      "language": "Shell",
+      "stars": 6,
+      "url": "https://github.com/chelmooz/AMD-BC-250-at-his-Best",
+      "tags": ["AMD", "Optimization", "Bare Metal"]
+    },
+    {
+      "name": "RAG-Harvard-IT-teacher",
+      "description": "RAG pédagogique Harvard",
+      "language": "Python",
+      "stars": 1,
+      "url": "https://github.com/chelmooz/RAG-Harvard-IT-teacher",
+      "tags": ["RAG", "Education", "Python"]
+    },
+    {
+      "name": "tuteur-socratique",
+      "description": "Tuteur socratique & RAG pédagogique",
+      "language": "HTML",
+      "stars": 0,
+      "url": "https://github.com/chelmooz/tuteur-socratique",
+      "tags": ["Education", "RAG", "Socratic"]
+    },
+    {
+      "name": "rag-multi-agent-cluster",
+      "description": "Cluster RAG multi-agents distribué",
+      "language": "Python",
+      "stars": 0,
+      "url": "https://github.com/chelmooz/rag-multi-agent-cluster",
+      "tags": ["RAG", "Distributed", "Multi-Agent"]
+    }
+  ],
+  "experiences": [
+    {
+      "period": "2024 — Présent",
+      "title": "AI Engineering & Local AI Infrastructure",
+      "company": "Freelance / Indépendant",
+      "description": "Conception et déploiement de pipelines RAG locaux, systèmes multi-agents, optimisation matériel (AMD BC-250, GPU NVIDIA/AMD), architecture Ports-Adaptateurs (SOLID), 830+ tests Pytest."
+    },
+    {
+      "period": "2022 — 2024",
+      "title": "Développement Agentique & Cybersécurité",
+      "company": "Projets personnels & Open Source",
+      "description": "Développement d'agents autonomes, RAG multi-agents, tooling cybersécurité (AMD BC-250), contributions open-source."
+    },
+    {
+      "period": "2020 — 2022",
+      "title": "TSSR — Technicien Supérieur Systèmes et Réseaux",
+      "company": "AFPA",
+      "description": "Administration systèmes Linux/Windows, réseaux, virtualisation, supervision, automatisation scripts, sécurité infrastructure."
+    },
+    {
+      "period": "2018 — 2020",
+      "title": "Affréteur / Logistique",
+      "company": "Befree",
+      "description": "Gestion transport, optimisation tournées, relation clients, conformité réglementaire, outils de gestion de flotte."
+    }
+  ],
+  "stack": {
+    "AI & ML": ["LLM", "RAG", "pgvector", "Qdrant", "Multi-Agent Systems", "LangChain", "LlamaIndex", "Fine-tuning"],
+    "Backend & Architecture": ["Python", "FastAPI", "SOLID", "Ports & Adapters", "Pytest (830+)", "PostgreSQL", "Redis", "Docker"],
+    "Infrastructure & Hardware": ["Linux", "AMD BC-250", "GPU NVIDIA/AMD", "Bare Metal", "Kubernetes", "CI/CD", "Monitoring"],
+    "Frontend & Tools": ["TypeScript", "Vanilla JS", "HTML/CSS", "WebGL/GLSL", "Web Audio API", "Vitest", "Playwright"]
+  },
+  "contact": {
+    "email": "chelmooz@gmail.com",
+    "github": "https://github.com/chelmooz",
+    "cv": "assets/CV_Michel_Husson_nov_26.pdf",
+    "website": "https://chelmooz.github.io/"
+  }
+}
