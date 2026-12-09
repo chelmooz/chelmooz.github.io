@@ -1054,6 +1054,62 @@ test(15, "Breach Protocol : chrono immobile avant le premier code", async (ctx) 
   }
 });
 
+test(15, "Breach Protocol : buffer plafonné à la capacité", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const w = await openApp(ctx, "breach");
+  try {
+    w.querySelector("#bp-start").click();
+    await wait(100);
+    const cap = os.breach.getState().targets.length ? (os.breach.getState().difficulty === "EASY" ? 6 : os.breach.getState().difficulty === "HARD" ? 8 : 7) : 7;
+    for (let i = 0; i < cap + 4; i++) {
+      const btn = w.querySelector(".bp-code.valid:not(.selected)");
+      if (!btn) break;
+      btn.click();
+      await wait(20);
+      expect(os.breach.getState().buffer.length <= cap).toBe(true);
+    }
+    expect(os.breach.getState().buffer.length <= cap).toBe(true);
+  } finally {
+    closeApp(ctx, "breach");
+  }
+});
+
+test(15, "Breach Protocol : séquences contiguës/chevauchantes sans double points", async (ctx) => {
+  const mod = await import("../js/apps/breach.js");
+  const host = ctx.doc.createElement("div");
+  ctx.doc.body.appendChild(host);
+  const store = { get: () => 0, set: () => {} };
+  const app = mod.createBreachApp({ t: (k) => k, store, rng: () => 0 });
+  const destroy = app.render(host);
+  try {
+    app.api.start();
+    const s0 = app.api.getState();
+    expect(s0.status).toBe("running");
+    const path = [[0,0],[1,0],[1,1],[2,1],[2,2],[3,2],[3,3]];
+    for (const [r,c] of path) {
+      const before = app.api.getState();
+      if (before.status !== "running") break;
+      app.api.selectCell(r,c);
+      const after = app.api.getState();
+      expect(after.buffer.length <= 7).toBe(true);
+      const completedDelta = after.completedTargets.length - before.completedTargets.length;
+      expect(completedDelta >= 0 && completedDelta <= 3).toBe(true);
+    }
+    const end = app.api.getState();
+    expect(end.completedTargets.length >= 1).toBe(true);
+    expect(end.score >= 100 * 2).toBe(true);
+    const scoreBefore = end.score;
+    const completedBefore = [...end.completedTargets];
+    app.api.selectCell(0,0);
+    const afterInvalid = app.api.getState();
+    expect(afterInvalid.score).toBe(scoreBefore);
+    expect(afterInvalid.completedTargets).toEqual(completedBefore);
+  } finally {
+    if (typeof destroy === "function") destroy();
+    host.remove();
+  }
+});
+
 test(15, "NetBypass : mission 3 VPN — accès VPN-GW puis tunnel", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "netbypass");

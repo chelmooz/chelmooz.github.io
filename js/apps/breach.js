@@ -50,16 +50,22 @@ export function createBreachApp(env){
   const cfg=()=>DIFFICULTIES[difficulty];
   const pick=a=>a[Math.floor(rng()*a.length)];
   const $=s=>body?.querySelector(s);
+  const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
   const axis=()=>path.length%2?"col":"row";
   const used=(r,c,p=path)=>p.some(x=>x[0]===r&&x[1]===c);
   const isValid=(r,c)=>{
-    if(used(r,c)) return false;
+    if(used(r,c)||!matrix[r]||c<0||c>=matrix[r].length) return false;
     if(!path.length) return r===0;
     const [lr,lc]=path[path.length-1];
     return axis()==="row"?r===lr:c===lc;
   };
   const validCells=()=>matrix.flatMap((row,r)=>row.map((_,c)=>[r,c])).filter(([r,c])=>isValid(r,c));
   const contains=(a,b)=>a.some((_,i)=>b.every((v,j)=>a[i+j]===v));
+  const ensureFocus=()=>{
+    if(isValid(focusRow,focusCol)) return;
+    const next=validCells();
+    if(next.length) [focusRow,focusCol]=next[0];
+  };
 
   // Séquences découpées dans un chemin légal : la grille est toujours soluble.
   function generate(){
@@ -86,10 +92,11 @@ export function createBreachApp(env){
     Object.assign(breachState,{status,difficulty,score,timeRemaining:Math.max(0,Math.ceil(time)),buffer:[...buffer],targets:targets.map(x=>({...x,sequence:[...x.sequence]})),completedTargets:targets.filter(x=>x.completed).map(x=>x.index),selectedCell:last?{r:last[0],c:last[1]}:null,lastDirection:axis(),focusRow,focusCol});
   }
 
-  function stopTimer(){ clearInterval(interval); interval=0; }
+  function stopTimer(){ if(interval){ clearInterval(interval); interval=0; } }
   function startTimer(){
-    if(interval) return;
+    if(interval||status!=="running") return;
     interval=setInterval(()=>{
+      if(status!=="running") { stopTimer(); return; }
       time=Math.max(0,time-.1);
       if(time<=0) end(); else { sync(); paintTimer(); }
     },100);
@@ -103,7 +110,7 @@ export function createBreachApp(env){
 
   function startNewGame(){
     if(status!=="idle") fresh();
-    status="running"; sync(); paint(); $("#bp-grid")?.focus();
+    status="running"; ensureFocus(); sync(); paint(); $("#bp-grid")?.focus();
   }
 
   function pause(){
@@ -115,31 +122,36 @@ export function createBreachApp(env){
     if(status!=="paused") return;
     status="running";
     if(path.length) startTimer();
-    sync(); paint(); $("#bp-grid")?.focus();
+    ensureFocus(); sync(); paint(); $("#bp-grid")?.focus();
   }
 
-  // Fin de partie : au moins un daemon chargé = succès.
-  function end(){
+  function end(forced){
+    if(status==="won"||status==="lost") return;
     stopTimer();
-    status=targets.some(x=>x.completed)?"won":"lost";
+    const partial=targets.some(x=>x.completed);
+    status=forced==="won"||(!forced&&partial)?"won":"lost";
     if(status==="won"){
       score+=Math.ceil(time)*10;
-      store.set("breachBest",Math.max(Number(store.get("breachBest",0))||0,score));
+      const best=Math.max(Number(store.get("breachBest",0))||0,score);
+      store.set("breachBest",best);
+      const bestEl=$("#bp-best");
+      if(bestEl) bestEl.textContent=best;
     }
     sync(); paint();
   }
 
   function select(r,c){
-    if(status!=="running"||!isValid(r,c)) return;
-    path.push([r,c]); buffer.push(matrix[r][c]); startTimer();
+    if(status!=="running"||!isValid(r,c)||buffer.length>=cfg().capacity) return;
+    path.push([r,c]); buffer.push(matrix[r][c]);
+    startTimer();
     targets.forEach(x=>{ if(!x.completed&&contains(buffer,x.sequence)){ x.completed=true; score+=100*x.sequence.length; } });
     const next=validCells();
     if(next.length) [focusRow,focusCol]=next[0];
-    if(targets.every(x=>x.completed)||buffer.length>=cfg().capacity||!next.length) return end();
+    if(targets.every(x=>x.completed)) return end("won");
+    if(buffer.length>=cfg().capacity||!next.length) return end();
     sync(); paint(); $("#bp-grid")?.focus();
   }
 
-  // Déplacement le long de l'axe actif, en sautant les cases consommées.
   function moveFocus(dr,dc){
     let r=focusRow+dr, c=focusCol+dc;
     while(r>=0&&c>=0&&r<cfg().size&&c<cfg().size){
@@ -154,16 +166,21 @@ export function createBreachApp(env){
   }
 
   function handleKey(e){
-    if(e.defaultPrevented) return; // déjà traité par le listener de la grille
+    if(e.defaultPrevented) return;
     if(e.key==="Escape"){
       e.preventDefault();
-      if(status==="running") pause(); else resume();
+      if(status==="running") pause(); else if(status==="paused") resume();
       return;
     }
     if(status!=="running"||e.target.tagName==="SELECT") return;
+    if(e.key.toLowerCase()==="r"){ e.preventDefault(); fresh(); startNewGame(); return; }
     const move={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
-    if(move){ e.preventDefault(); moveFocus(...move); }
-    else if(["Enter"," ","f","F"].includes(e.key)){ e.preventDefault(); if(!e.repeat) select(focusRow,focusCol); }
+    if(move){ e.preventDefault(); moveFocus(...move); return; }
+    if(["Enter"," ","f","F"].includes(e.key)){
+      if(e.key===" "&&e.target?.tagName==="BUTTON"&&e.target.id!=="bp-grid") return;
+      e.preventDefault();
+      if(!e.repeat) select(focusRow,focusCol);
+    }
   }
 
   function paintTimer(){
@@ -185,22 +202,26 @@ export function createBreachApp(env){
     const grid=$("#bp-grid"); if(!grid) return;
     paintTimer();
     $("#bp-score").textContent=score;
-    $("#bp-buffer").innerHTML=Array.from({length:cfg().capacity},(_,i)=>`<span class="bp-slot ${buffer[i]?"filled":""}">${buffer[i]||""}</span>`).join("");
-    $("#bp-targets").innerHTML=targets.map((x,i)=>`<div class="bp-target ${x.completed?"done":""}"><span class="bp-seq">${x.sequence.map((v,j)=>`<span data-code="${v}" class="${j<progress(x)?"hit":""}">${v}</span>`).join(" ")}</span><b>${x.completed?"INSTALLÉ":"DATAMINE_V"+(i+1)}</b></div>`).join("");
+    const buf=$("#bp-buffer");
+    if(buf) buf.innerHTML=Array.from({length:cfg().capacity},(_,i)=>`<span class="bp-slot ${buffer[i]?"filled":""}">${buffer[i]||""}</span>`).join("");
+    $("#bp-targets").innerHTML=targets.map((x,i)=>`<div class="bp-target ${x.completed?"done":""}"><span class="bp-seq">${x.sequence.map((v,j)=>`<span data-code="${esc(v)}" class="${j<progress(x)?"hit":""}">${esc(v)}</span>`).join(" ")}</span><b>${x.completed?"INSTALLÉ":"DATAMINE_V"+(i+1)}</b></div>`).join("");
     grid.style.gridTemplateColumns=`repeat(${cfg().size},38px)`;
     grid.innerHTML=matrix.map((row,r)=>row.map((code,c)=>{
-      const done=used(r,c), valid=status==="running"&&isValid(r,c);
-      const cls=["bp-code",done&&"selected",valid&&"valid",r===focusRow&&c===focusCol&&"focused"].filter(Boolean).join(" ");
-      return `<button type="button" tabindex="-1" class="${cls}" data-row="${r}" data-col="${c}" ${valid?"":"disabled"}>${done?"[ ]":code}</button>`;
+      const done=used(r,c), valid=status==="running"&&isValid(r,c), focused=r===focusRow&&c===focusCol;
+      const cls=["bp-code",done&&"selected",valid&&"valid",focused&&"focused"].filter(Boolean).join(" ");
+      return `<button type="button" tabindex="-1" class="${cls}" data-row="${r}" data-col="${c}" data-code="${esc(code)}" aria-label="Ligne ${r+1} colonne ${c+1} ${esc(code)}" ${valid?"":"disabled"}>${done?"[ ]":esc(code)}</button>`;
     }).join("")).join("");
     const over=status==="won"||status==="lost";
+    const allDone=targets.length>0&&targets.every(x=>x.completed);
     $("#bp-overlay").hidden=status==="running";
-    $("#bp-overlay h3").textContent={idle:"PROTOCOLE DE PIRATAGE",paused:"PAUSE",won:"DAEMONS INSTALLÉS",lost:"ÉCHEC DE L'INTRUSION"}[status]||"";
+    $("#bp-overlay h3").textContent={idle:"PROTOCOLE DE PIRATAGE",paused:"PAUSE",won:allDone?"DAEMONS INSTALLÉS":"INTRUSION PARTIELLE",lost:"ÉCHEC DE L'INTRUSION"}[status]||"";
+    const msg=$("#bp-overlay-msg");
+    if(msg) msg.textContent=status==="won"?(allDone?"Tous les daemons ont été chargés.":"Au moins un daemon chargé. Extraction possible."):status==="lost"?"Aucun daemon chargé avant la fin de session.":"";
     $("#bp-start").textContent=over?"RECOMMENCER":status==="paused"?"REPRENDRE":"INITIALISER LE PIRATAGE";
   }
 
   function setDifficulty(d){
-    if(!DIFFICULTIES[d]) return;
+    if(!DIFFICULTIES[d]||d===difficulty) return;
     difficulty=d; fresh();
     const sel=$("#bp-difficulty"); if(sel) sel.value=d;
     paint();
@@ -222,33 +243,30 @@ export function createBreachApp(env){
 <header class="bp-top">
  <div class="bp-clock">TEMPS DE PIRATAGE RESTANT <strong id="bp-timer"></strong><div id="bp-bar"></div></div>
  <div>MÉMOIRE TAMPON<div class="box" id="bp-buffer"></div></div>
- <select id="bp-difficulty">${opt("EASY","breachDiffEasy")}${opt("NORMAL","breachDiffNormal")}${opt("HARD","breachDiffHard")}</select>
+ <label>Difficulté <select id="bp-difficulty">${opt("EASY","breachDiffEasy")}${opt("NORMAL","breachDiffNormal")}${opt("HARD","breachDiffHard")}</select></label>
 </header>
 <div class="bp-layout">
- <section class="box"><h3>MATRICE DE CODE</h3><div id="bp-grid" class="bp-grid" tabindex="0"></div></section>
- <aside class="box bp-target-panel"><h3>SÉQUENCES NÉCESSAIRES POUR CHARGER</h3><div id="bp-targets"></div><div class="bp-target">SCORE <b id="bp-score">0</b></div></aside>
+ <section class="box"><h3>MATRICE DE CODE</h3><div id="bp-grid" class="bp-grid" tabindex="0" role="grid" aria-label="Matrice de code"></div></section>
+ <aside class="box bp-target-panel"><h3>SÉQUENCES NÉCESSAIRES POUR CHARGER</h3><div id="bp-targets"></div><div class="bp-target">SCORE <b id="bp-score">0</b></div><div class="bp-target">MEILLEUR SCORE <b id="bp-best">${Number(store.get("breachBest",0))||0}</b></div></aside>
 </div>
-<footer class="bp-footer"><span>FLÈCHES : NAVIGATION</span><span>ENTRÉE / F : SÉLECTIONNER</span><span>ÉCHAP : PAUSE</span></footer>
-<div id="bp-overlay" class="bp-overlay"><h3></h3><button type="button" id="bp-start"></button></div>
+<footer class="bp-footer"><span>FLÈCHES : NAVIGATION</span><span>ENTRÉE / F : SÉLECTIONNER</span><span>ÉCHAP : PAUSE</span><span>R : NOUVELLE PARTIE</span></footer>
+<div id="bp-overlay" class="bp-overlay"><h3></h3><p id="bp-overlay-msg"></p><button type="button" id="bp-start"></button></div>
 </section>`;
     const root=$(".bp-game"), grid=$("#bp-grid"), list=$("#bp-targets");
     root.addEventListener("keydown",handleKey);
-    grid.addEventListener("keydown",handleKey);
     $("#bp-start").addEventListener("click",()=>status==="paused"?resume():startNewGame());
     $("#bp-difficulty").addEventListener("change",e=>setDifficulty(e.target.value));
     const cell=e=>e.target.closest(".bp-code");
     grid.addEventListener("click",e=>{ const b=cell(e); if(b) select(+b.dataset.row,+b.dataset.col); });
     grid.addEventListener("mouseover",e=>{ const b=cell(e); if(b&&!b.disabled) setFocus(+b.dataset.row,+b.dataset.col); });
-    // Survol d'un code cible : surligne ses occurrences dans la matrice.
-    const highlight=code=>grid.querySelectorAll(".bp-code").forEach(b=>b.classList.toggle("match",b.textContent===code));
-    list.addEventListener("mouseover",e=>highlight(e.target.dataset.code));
+    const highlight=code=>grid.querySelectorAll(".bp-code").forEach(b=>b.classList.toggle("match",!!code&&b.dataset.code===code));
+    list.addEventListener("mouseover",e=>{ const t=e.target.closest("[data-code]"); if(t) highlight(t.dataset.code); });
     list.addEventListener("mouseleave",()=>highlight());
     breachApi=api;
     paint();
     return ()=>{
       stopTimer();
       root.removeEventListener("keydown",handleKey);
-      grid.removeEventListener("keydown",handleKey);
       status="idle"; sync();
       body=null; breachApi=null;
     };
