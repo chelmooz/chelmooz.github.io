@@ -5,7 +5,7 @@
 ## Identité du Projet
 Portfolio Web-OS professionnel pour `https://github.com/chelmooz`
 Parcours : Cybersécurité → Développement Agentique → AI Engineering.
-Stack : HTML5 / CSS3 / JavaScript Vanilla (ES Modules), WebGL (GLSL), Web Audio API. Aucune dépendance runtime. Hébergement statique.
+Stack : HTML5 / CSS3 / JavaScript Vanilla (ES Modules), WebGL (GLSL), Web Audio API. Aucune dépendance runtime (exception : three.js vendored tree-shaké MIT, chargé en lazy via import() dynamique, fallback obligatoire, ~150 Ko gzippé dans js/vendor/three.min.js).
 
 ## Bloc 14 — Bureau « Dossier Recruteur » + UX/SEO Polish
 - *Fichiers :* `js/core/device.js`, `js/ui/shell.js`, `js/apps/explorer.js`, `css/layout.css`, `css/responsive.css`, `index.html`, `js/main.js`, `js/core/i18n.js`, `js/core/device.js`, `tests/tdd-suite.js`, `tests/monkey.js`, `AGENT.md`, `MEMORY.md`, `TODO_PROGRESS.md`.

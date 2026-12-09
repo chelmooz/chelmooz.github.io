@@ -36,3 +36,7 @@
    - Preuve : `js/apps/breach.js` (génération solvable, buffer alterné ligne/colonne, 3 séquences, 3 difficultés, score persistant, `getBreachState()`) ; dock/registry `breach` ; terminal `breach` ; i18n FR/EN ; `snake.js` supprimé ; TDD B10/B14 · Monkey focus isolation vert ; `npm test` → TDD 57/57, Monkey 6/6, 0 erreur runtime
 - [x] **Bloc 15** : Reconstruction Breach Protocol & NetBypass (NETTECH / ctOS)
    - Preuve : `js/apps/breach.js` (matrices 5×5/6×6/7×7, 3 difficultés EASY/NORMAL/HARD distinctes, navigation clavier complète, focus `.focused`, animations `pulse-select`/`daemon-install`, HUD NETTECH) ; `js/apps/netBypass.js` (3 missions, SVG 960×470, navigation spatiale clavier, Échap pause, TSSR réel DHCP/VLAN/ACL/VPN/TTL, feedback visuel `.visited`/`.active`/`.focused`) ; `css/games-rebuild.css` (NETTECH jaune/vert, ctOS cyan/bleu, responsive) ; `npm test` → TDD 69/69, Monkey 6/6, 0 erreur runtime, viewports 375/768/1280/1920 sans débordement
+- [x] **Bloc 16** : Audio MP3 (remplace synthèse générative)
+   - Preuve : `js/core/audioEngine.js`, `js/apps/music.js`, `assets/audio/*.mp3` (5 fichiers) · TDD 88/88 + Monkey 6/6 + seek bar fix
+- [x] **Bloc 17** : Couche three.js (infraLayer) par-dessus GLSL
+   - Preuve : `js/core/infraLayer.js`, `js/vendor/three.min.js`, `js/main.js`, `index.html`, `css/layout.css` · TDD 93/93 + Monkey 7/7 · canvas dédié, rendu via glsl:frame, fallback WebGL, lazy load, ~150 Ko gzippé

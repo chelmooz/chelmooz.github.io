@@ -327,6 +327,47 @@ export async function runMonkeySuite(options = {}) {
       return { pass: problems.length === 0, detail: problems.length ? problems.join(" · ") : `${opts.viewports.join(" / ")} px sans débordement` };
     });
 
+    // --- 5b. infraLayer : resize, double init, destroy pendant frame, animations reduced, perf eco, onglet caché ---
+    await scenario("InfraLayer : Stress & Fallback", async () => {
+      const os = win.__OS__;
+      if (!os.infra) return { skip: true, detail: "infraLayer non chargé" };
+      const problems = [];
+      try {
+        const infra = await import("/js/core/infraLayer.js");
+        const infraCanvas = doc.getElementById("infra-canvas");
+        const bgCanvas = doc.getElementById("bg-canvas");
+        const mod = infra.createInfraLayer({ canvas: infraCanvas, themes: os.glsl.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: os.bus });
+        mod.init();
+        // resize 375 -> 1920
+        infraCanvas.width = 375; infraCanvas.height = 600; mod.resize();
+        infraCanvas.width = 1920; infraCanvas.height = 1080; mod.resize();
+        // double init
+        mod.init();
+        // destroy pendant frame
+        mod.destroy();
+        mod.init();
+        // animations=reduced
+        os.state.animations = "reduced";
+        mod.resize();
+        // perf=eco
+        os.state.perf = "eco";
+        mod.resize();
+        // onglet caché puis visible
+        doc.dispatchEvent(new Event("visibilitychange"));
+        await sleep(50);
+        doc.dispatchEvent(new Event("visibilitychange"));
+        // vérification que #bg-canvas reste visible même si infra échoue
+        const style = getComputedStyle(bgCanvas);
+        if (style.display === "none") problems.push("#bg-canvas masqué à tort");
+        mod.destroy();
+        os.state.animations = "all";
+        os.state.perf = "max";
+      } catch (e) {
+        problems.push(`erreur: ${e.message}`);
+      }
+      return { pass: problems.length === 0, detail: problems.length ? problems.join(" · ") : "resize, double init, destroy, reduced, eco, hidden tab OK" };
+    });
+
     // --- 6. Zéro erreur runtime (toujours évalué en dernier) ---
     await scenario("Zero Runtime Errors", async () => ({
       pass: errors.length === 0,

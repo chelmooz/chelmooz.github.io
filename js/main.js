@@ -73,6 +73,18 @@ function boot() {
   const canvas = document.getElementById("bg-canvas");
   const GLSL = createGlsl({ canvas, themes: THEMES, getTheme: () => S.theme, getSettings: () => S, getEnergy: () => Audio.energy(), bus });
 
+  const infraCanvas = document.getElementById("infra-canvas");
+  let Infra = null;
+  const loadInfra = () => {
+    import("./core/infraLayer.js").then((mod) => {
+      Infra = mod.createInfraLayer({ canvas: infraCanvas, themes: THEMES, getTheme: () => S.theme, getSettings: () => S, bus });
+      Infra.init();
+      window.__OS__.infra = { mode: Infra.mode, destroy: () => Infra.destroy() };
+    }).catch(() => { /* silent: site works without */ });
+  };
+  if (window.requestIdleCallback) requestIdleCallback(loadInfra);
+  else setTimeout(loadInfra, 0);
+
   const env = {
     $, $$, el, esc, clamp, lerp, pad, icon, bus, store: storage, storage, i18n, t, getLang,
     S, THEMES, DEFAULTS, rgbStr, Audio, GLSL, VFS, REPOS, repoColor, FALLBACK_REPOS, DOCK_APPS,

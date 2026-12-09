@@ -1853,6 +1853,64 @@ test(16, "Snake : best score persiste dans localStorage", async (ctx) => {
   closeApp(ctx, "snake");
 });
 
+/* ======================================================================
+ * BLOC 16 — Couche three.js (infraLayer)
+ * ==================================================================== */
+
+async function getInfra(ctx) {
+  const os = ctx.win.__OS__;
+  if (!os.infra) return null;
+  const mod = await import("/js/core/infraLayer.js");
+  return mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: os.glsl.themes, getTheme: () => os.glsl.getTheme(), getSettings: () => os.state, bus: os.bus });
+}
+
+test(16, "infraLayer : contrat {init, resize, stop, destroy, mode}", async (ctx) => {
+  const infra = await getInfra(ctx);
+  if (!infra) { console.log("SKIP: infraLayer not available"); return; }
+  expect(typeof infra.init).toBe("function");
+  expect(typeof infra.resize).toBe("function");
+  expect(typeof infra.stop).toBe("function");
+  expect(typeof infra.destroy).toBe("function");
+  expect(typeof infra.mode).toBe("string");
+});
+
+test(16, "infraLayer : init() sans canvas renvoie false", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const infra = mod.createInfraLayer({ canvas: null, themes: {}, getTheme: () => "nebula", getSettings: () => ({}), bus: ctx.win.__OS__.bus });
+  expect(infra.init()).toBe(false);
+  expect(infra.mode).toBe("off");
+  infra.destroy();
+});
+
+test(16, "infraLayer : mode 'off' avant init", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const infra = mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: {}, getTheme: () => "nebula", getSettings: () => ({}), bus: ctx.win.__OS__.bus });
+  expect(infra.mode).toBe("off");
+  infra.destroy();
+});
+
+test(16, "infraLayer : destroy idempotent et désabonne le bus", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const infra = mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: ctx.win.__OS__.glsl.themes, getTheme: () => ctx.win.__OS__.state.theme, getSettings: () => ctx.win.__OS__.state, bus: ctx.win.__OS__.bus });
+  infra.init();
+  infra.destroy();
+  infra.destroy();
+  expect(infra.mode).toBe("off");
+});
+
+test(16, "infraLayer : changement de thème sur les 5 thèmes sans exception", async (ctx) => {
+  const os = ctx.win.__OS__;
+  const mod = await import("/js/core/infraLayer.js");
+  const infra = mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: os.glsl.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: os.bus });
+  infra.init();
+  for (const theme of ["nebula", "ember", "abyss", "acid", "mono"]) {
+    os.state.theme = theme;
+    infra.resize();
+    expect(infra.mode).toBe("webgl");
+  }
+  infra.destroy();
+});
+
 test(17, "Snake : boucle d'animation nettoyée à la fermeture", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "snake");

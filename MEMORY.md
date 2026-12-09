@@ -1,10 +1,10 @@
 # MEMORY.md — Mémoire Globale du Projet
 
 ## État Actuel
-- **Dernier bloc validé :** Blocs 0 → 16 (portfolio + intégration CV + Contact/Mail + Jeux reconstruits + Audio MP3)
+- **Dernier bloc validé :** Blocs 0 → 17 (portfolio + intégration CV + Contact/Mail + Jeux reconstruits + Audio MP3 + InfraLayer three.js)
 - **Prochain bloc :** — (maintenance / itérations visuelles)
 - **Architecture active :** modules ES (`js/core`, `js/ui`, `js/apps`) + composition root `js/main.js`.
-- **Vérification :** `npm test` → TDD **88/88**, Monkey **6/6** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
+- **Vérification :** `npm test` → TDD **93/93**, Monkey **7/7** (0 FAIL, 0 erreur runtime), viewports 375/768/1280/1920 sans débordement.
 - **Déploiement :** GitHub Pages → https://chelmooz.github.io/ (dépôt public `chelmooz/chelmooz.github.io`, `main`, racine).
 
 ## Journal Incrémental des Blocs
@@ -91,4 +91,18 @@
     - Autoplay respecté : `ensure()` vérifie `userActivation` avant de créer le contexte.
     - SFX (click, open, close, etc.) inchangés (synthèse ponctuelle).
     - Anciens `TRACKS` génératifs, `startPad()`, `scheduleArp()`, `note()`, `mtof()`, `arpTimer`, `padNodes`, `trackStart` supprimés (grep : plus référencés).
-    - Tests TDD 88/88 + Monkey 6/6 verts ; 0 erreur runtime.
+      - Tests TDD 88/88 + Monkey 6/6 verts ; 0 erreur runtime.
+
+- **Bloc 17 — Couche three.js (infraLayer) par-dessus GLSL**
+  - *Fichiers :* `js/core/infraLayer.js`, `js/vendor/three.min.js`, `js/main.js`, `index.html`, `css/layout.css`, `tests/{tdd-suite,monkey}.js`, `AGENT.md`, `TODO_PROGRESS.md`.
+  - *Contrats exposés :* `createInfraLayer({canvas, themes, getTheme, getSettings, bus})` → `{init, resize, stop, destroy, mode}` ; `window.__OS__.infra = { mode, destroy }`.
+  - *Décisions & leçons :*
+    - Canvas dédié `#infra-canvas` (fixed, inset 0, z-index 0, pointer-events none) sous `#desktop`, au-dessus de `#bg-canvas`.
+    - Rendu piloté par l'événement `glsl:frame` (économise un rAF, synchronisé avec GLSL).
+    - Fallback WebGL : masque uniquement `#infra-canvas`, jamais `#bg-canvas`.
+    - `animations === "reduced"` → frame statique unique, pas de boucle rAF.
+    - Étiquette "chelmooz.os" sur le hub via `addLabel()`.
+    - three.js vendored (tree-shaké MIT) chargé en lazy via `import()` après `requestIdleCallback` ; échec silencieux.
+    - Poids ajouté : ~150 Ko gzippé (three.min.js).
+    - Tests TDD 5 + Monkey 1 ajoutés ; SKIP si WebGL indisponible.
+    - Tests TDD 93/93 + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.
