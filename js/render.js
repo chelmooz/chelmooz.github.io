@@ -98,4 +98,41 @@ document.addEventListener('DOMContentLoaded', async () => {
   await renderTimeline();
   await renderStack();
   initSmoothScroll();
+  initOSToggle();
 });
+
+async function initOSToggle() {
+  const btn = document.querySelector('[data-os-toggle]');
+  if (!btn) return;
+
+  const { initOS, closeOS } = await import('./main.js');
+
+  btn.addEventListener('click', async () => {
+    const osRoot = document.getElementById('os-root');
+    if (!osRoot) return;
+
+    // Vérifier la largeur d'écran pour mobile (< 760px)
+    if (window.innerWidth < 760) {
+      // Sur mobile, on pourrait proposer le terminal seul
+      // Pour l'instant, on affiche un toast ou on ouvre en mode terminal
+      await initOS();
+      // Forcer l'ouverture du terminal seulement
+      if (window.__OS__?.wm) {
+        window.__OS__.wm.open('terminal');
+      }
+      return;
+    }
+
+    await initOS();
+
+    // Respecter prefers-reduced-motion
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.dataset.animations = 'reduced';
+    }
+  });
+
+  // Écouter l'événement de fermeture depuis l'OS
+  window.addEventListener('os:close', () => {
+    // L'OS gère sa propre fermeture via __closeOS
+  });
+}
