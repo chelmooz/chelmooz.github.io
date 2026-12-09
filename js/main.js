@@ -200,6 +200,7 @@ function boot() {
     vfs: VFS,
     glsl: GLSL,
     glslMode: GLSL.mode,
+    themes: THEMES,
     audio: Audio,
     wm: WM,
     apps,

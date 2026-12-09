@@ -1861,7 +1861,7 @@ async function getInfra(ctx) {
   const os = ctx.win.__OS__;
   if (!os.infra) return null;
   const mod = await import("/js/core/infraLayer.js");
-  return mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: os.glsl.themes, getTheme: () => os.glsl.getTheme(), getSettings: () => os.state, bus: os.bus });
+  return mod.createInfraLayer({ canvas: ctx.doc.getElementById("infra-canvas"), themes: os.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: os.bus });
 }
 
 test(16, "infraLayer : contrat {init, resize, stop, destroy, mode}", async (ctx) => {
@@ -2109,4 +2109,116 @@ test(18, "AudioEngine inchangé (API publique préservée)", async (ctx) => {
   expect(typeof audio.spectrum).toBe("function");
   expect(typeof audio.progress).toBe("function");
   expect(typeof audio.seek).toBe("function");
+});
+
+/* ======================================================================
+ * BLOC 19 — InfraLayer v3 hardening
+ * ==================================================================== */
+
+async function makeIsolatedInfra(ctx, opts = {}) {
+  const { createEventBus } = await import("/js/core/eventBus.js");
+  const mod = await import("/js/core/infraLayer.js");
+  const canvas = ctx.doc.createElement("canvas");
+  canvas.style.cssText = `position:fixed;left:-9999px;top:0;width:${opts.w ?? 1280}px;height:${opts.h ?? 720}px`;
+  ctx.doc.body.append(canvas);
+  const bus = createEventBus();
+  const settings = { perf: "max", animations: "all", ...(opts.settings || {}) };
+  let theme = "nebula";
+  const themes = { nebula: { a: [0.31, 0.27, 0.8], b: [0.94, 0.26, 0.64] }, ember: { a: [0.98, 0.55, 0.16], b: [0.85, 0.15, 0.25] } };
+  const infra = mod.createInfraLayer({ canvas, themes, getTheme: () => theme, getSettings: () => settings, bus });
+  return { infra, bus, settings, setTheme: (t) => { theme = t; }, cleanup: () => { infra.destroy(); canvas.remove(); } };
+}
+
+test(19, "computeLayout : hauteurs dégénérées → scale positif et fini", async (ctx) => {
+  const { computeLayout } = await import("/js/core/infraLayer.js");
+  for (const [w, h] of [[375, 120], [320, 100], [375, 148], [1, 1]]) {
+    const { scale, x, y } = computeLayout({ w, h });
+    expect(scale).toBeGreaterThan(0);
+    expect(scale).toBeLessThanOrEqual(0.9);
+    expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+  }
+});
+
+test(19, "drawIcon cpu : pins centrés sur l'icône, rien en (0,0)", async (ctx) => {
+  const { drawIcon } = await import("/js/core/infraLayer.js");
+  const c = ctx.doc.createElement("canvas"); c.width = 96; c.height = 96;
+  const g = c.getContext("2d");
+  drawIcon(g, "cpu", 48, 48, 14, "#ffffff");
+  const px = (x, y) => g.getImageData(x, y, 1, 1).data[3];
+  const boxInk = (x0, y0, x1, y1) => { let n = 0; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (px(x, y) > 0) n++; return n; };
+  expect(px(62, 48)).toBeGreaterThan(0);
+  expect(px(48, 34)).toBeGreaterThan(0);
+  expect(boxInk(0, 28, 15, 38)).toBe(0);
+  expect(boxInk(25, 0, 33, 15)).toBe(0);
+});
+
+test(19, "init : première frame rendue sans aucun événement bus", async (ctx) => {
+  const t = await makeIsolatedInfra(ctx);
+  t.infra.init();
+  expect(t.infra.stats.frames).toBeGreaterThanOrEqual(1);
+  t.cleanup();
+});
+
+test(19, "destroy → init : la teinte du thème est réappliquée", async (ctx) => {
+  const t = await makeIsolatedInfra(ctx);
+  t.infra.init();
+  t.setTheme("ember");
+  t.bus.emit("glsl:frame", { bass: 0, now: 1000 });
+  const before = t.infra.stats.gridColor;
+  t.infra.destroy();
+  t.infra.init();
+  t.bus.emit("glsl:frame", { bass: 0, now: 1100 });
+  expect(t.infra.stats.gridColor).toBe(before);
+  expect(t.infra.stats.gridColor).toBeTruthy();
+  t.cleanup();
+});
+
+test(19, "glsl:frame : payloads fuzzés → bass borné [0,1], frames rendues", async (ctx) => {
+  const t = await makeIsolatedInfra(ctx);
+  t.infra.init();
+  const f0 = t.infra.stats.frames;
+  for (const p of [undefined, {}, { bass: NaN }, { bass: "x" }, { bass: -5 }, { bass: 99 }, { bass: 0.5, now: NaN }]) {
+    t.bus.emit("glsl:frame", p);
+  }
+  expect(t.infra.stats.frames).toBeGreaterThan(f0);
+  expect(Number.isFinite(t.infra.stats.bass)).toBe(true);
+  expect(t.infra.stats.bass).toBeGreaterThanOrEqual(0);
+  expect(t.infra.stats.bass).toBeLessThanOrEqual(1);
+  t.cleanup();
+});
+
+test(19, "anneaux : rotation indépendante du framerate (dt)", async (ctx) => {
+  const a = await makeIsolatedInfra(ctx), b = await makeIsolatedInfra(ctx);
+  a.infra.init(); b.infra.init();
+  for (const now of [1000, 1100, 1200]) a.bus.emit("glsl:frame", { bass: 0, now });
+  for (const now of [1000, 1050, 1100, 1150, 1200]) b.bus.emit("glsl:frame", { bass: 0, now });
+  expect(Math.abs(a.infra.stats.ringAngle - b.infra.stats.ringAngle)).toBeLessThan(1e-6);
+  a.cleanup(); b.cleanup();
+});
+
+test(19, "reduced : frame statique immédiate + réaction au bus settings", async (ctx) => {
+  const t = await makeIsolatedInfra(ctx, { settings: { animations: "reduced" } });
+  t.infra.init();
+  const f0 = t.infra.stats.frames;
+  expect(f0).toBeGreaterThanOrEqual(1);
+  t.setTheme("ember");
+  t.bus.emit("settings", { key: "theme", value: "ember" });
+  expect(t.infra.stats.frames).toBeGreaterThan(f0);
+  expect(t.infra.stats.themeKey).toBe("ember");
+  t.cleanup();
+});
+
+test(19, "roundRect fallback : drawIcon cpu sans roundRect natif", async (ctx) => {
+  const { drawIcon } = await import("/js/core/infraLayer.js");
+  const c = ctx.doc.createElement("canvas"); c.width = 96; c.height = 96;
+  const g = c.getContext("2d");
+  const originalRoundRect = g.roundRect;
+  g.roundRect = undefined;
+  try {
+    drawIcon(g, "cpu", 48, 48, 14, "#ffffff");
+    const px = (x, y) => g.getImageData(x, y, 1, 1).data[3];
+    expect(px(62, 48)).toBeGreaterThan(0);
+  } finally {
+    g.roundRect = originalRoundRect;
+  }
 });

@@ -22,6 +22,10 @@ const FADE = 0.48;
 
 const PARTICLES_PER_LINK = 6;
 
+// Fonts système (pas de webfonts chargées)
+const MONO = "ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace";
+const SANS = "system-ui, 'Segoe UI', sans-serif";
+
 // Couleurs fixes par grappe définies selon l'identité visuelle de l'image
 const COLORS = {
   agents: "#49ff82", // Vert émeraude
@@ -39,9 +43,9 @@ const CLUSTERS = [
     at: [-8.5, 0.4],
     anchor: new Vector3(-1.9, 0.4, 0),
     nodes: [
-      { name: "Claude", pos: [-14.5, 5.8], icon: "spark" },
-      { name: "OpenCode", pos: [-15, 0.4], icon: "code" },
-      { name: "Ollama", pos: [-14.5, -5], icon: "llama" }
+      { name: "Claude", pos: [-14.5, 5.8], icon: "spark", role: "agent MCP" },
+      { name: "OpenCode", pos: [-15, 0.4], icon: "code", role: "agent de code" },
+      { name: "Ollama", pos: [-14.5, -5], icon: "llama", role: "LLM local" }
     ]
   },
   {
@@ -52,9 +56,9 @@ const CLUSTERS = [
     at: [8.5, 0.4],
     anchor: new Vector3(1.9, 0.4, 0),
     nodes: [
-      { name: "RAG", pos: [14.5, 5.8], icon: "search" },
-      { name: "Open WebUI", pos: [15, 0.4], icon: "ui" },
-      { name: "Maieutik", pos: [14.5, -5], icon: "nodes" }
+      { name: "RAG", pos: [14.5, 5.8], icon: "search", role: "recherche vectorielle" },
+      { name: "Open WebUI", pos: [15, 0.4], icon: "ui", role: "interface de chat" },
+      { name: "Maieutik", pos: [14.5, -5], icon: "nodes", role: "code Rust via LLM" }
     ]
   },
   {
@@ -65,28 +69,30 @@ const CLUSTERS = [
     at: [0, -5.6],
     anchor: new Vector3(0, -1.3, 0),
     nodes: [
-      { name: "Proxmox", pos: [-6.5, -9], icon: "rack" },
-      { name: "BC-250", pos: [0, -9], icon: "storage" },
-      { name: "Xeon + RTX", pos: [6.5, -9], icon: "cpu" }
+      { name: "Proxmox", pos: [-6.5, -9], icon: "rack", role: "hyperviseur" },
+      { name: "BC-250", pos: [0, -9], icon: "storage", role: "AMD · bare-metal" },
+      { name: "Xeon + RTX", pos: [6.5, -9], icon: "cpu", role: "calcul GPU" }
     ]
   }
 ];
 
-// Sous-titres de rôle (descriptifs, aucune métrique inventée)
-const NODE_ROLES = {
-  "Claude": "agent MCP",
-  "OpenCode": "agent de code",
-  "Ollama": "LLM local",
-  "RAG": "recherche vectorielle",
-  "Open WebUI": "interface de chat",
-  "Maieutik": "code Rust via LLM",
-  "Proxmox": "hyperviseur",
-  "BC-250": "AMD · bare-metal",
-  "Xeon + RTX": "calcul GPU"
-};
+const NODE_LINK_PULL = 0.92;
+
+// Helper roundRect avec fallback (Safari < 16)
+function rr(g, x, y, w, h, r) {
+  g.beginPath();
+  if (typeof g.roundRect === "function") { g.roundRect(x, y, w, h, r); return; }
+  const rad = Math.min(r, w / 2, h / 2);
+  g.moveTo(x + rad, y);
+  g.arcTo(x + w, y, x + w, y + h, rad);
+  g.arcTo(x + w, y + h, x, y + h, rad);
+  g.arcTo(x, y + h, x, y, rad);
+  g.arcTo(x, y, x + w, y, rad);
+  g.closePath();
+}
 
 // Fonction pour dessiner les icônes vectorielles en Canvas 2D pur (sans police d'icônes)
-function drawIcon(g, type, x, y, size, color) {
+export function drawIcon(g, type, x, y, size, color) {
   g.save();
   g.strokeStyle = color;
   g.lineWidth = 2.2;
@@ -131,8 +137,7 @@ function drawIcon(g, type, x, y, size, color) {
     g.stroke();
   } else if (type === "ui") {
     // Open WebUI : fenêtre d'interface
-    g.beginPath();
-    g.roundRect(x - size, y - size * 0.8, size * 2, size * 1.6, 2);
+    rr(g, x - size, y - size * 0.8, size * 2, size * 1.6, 2);
     g.stroke();
     g.beginPath();
     g.moveTo(x - size, y - size * 0.2);
@@ -159,7 +164,7 @@ function drawIcon(g, type, x, y, size, color) {
     const w = size * 1.1, h = 3.5;
     for (let i = -1; i <= 1; i++) {
       const cy = y + i * 4.5;
-      g.beginPath(); g.roundRect(x - w, cy - h / 2, w * 2, h, 1.5); g.stroke();
+      rr(g, x - w, cy - h / 2, w * 2, h, 1.5); g.stroke();
       g.beginPath(); g.arc(x - w + 3, cy, 1, 0, Math.PI * 2); g.fillStyle = color; g.fill();
     }
   } else if (type === "storage") {
@@ -182,21 +187,21 @@ function drawIcon(g, type, x, y, size, color) {
   } else if (type === "cpu") {
     // Xeon + RTX : puce électronique
     const s = size * 0.9;
-    g.beginPath(); g.roundRect(x - s, y - s, s * 2, s * 2, 2); g.stroke();
-    g.beginPath(); g.roundRect(x - s * 0.5, y - s * 0.5, s, s, 1); g.stroke();
+    rr(g, x - s, y - s, s * 2, s * 2, 2); g.stroke();
+    rr(g, x - s * 0.5, y - s * 0.5, s, s, 1); g.stroke();
     const pins = [-s, -s * 0.4, 0, s * 0.4, s];
     pins.forEach(p => {
-      g.beginPath(); g.moveTo(p, y - s); g.lineTo(p, y - s - 2); g.stroke();
-      g.beginPath(); g.moveTo(p, y + s); g.lineTo(p, y + s + 2); g.stroke();
-      g.beginPath(); g.moveTo(x - s, p); g.lineTo(x - s - 2, p); g.stroke();
-      g.beginPath(); g.moveTo(x + s, p); g.lineTo(x + s + 2, p); g.stroke();
+      g.beginPath(); g.moveTo(x + p, y - s); g.lineTo(x + p, y - s - 2); g.stroke();
+      g.beginPath(); g.moveTo(x + p, y + s); g.lineTo(x + p, y + s + 2); g.stroke();
+      g.beginPath(); g.moveTo(x - s, y + p); g.lineTo(x - s - 2, y + p); g.stroke();
+      g.beginPath(); g.moveTo(x + s, y + p); g.lineTo(x + s + 2, y + p); g.stroke();
     });
   }
   g.restore();
 }
 
 // Générateur de textures Canvas pour les étiquettes avec icônes vectorielles
-function pillTexture(text, sub, accentColor, iconType, isCluster = false) {
+function pillTexture(text, sub, accentColor, iconType, isCluster = false, role = null) {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = isCluster ? 112 : 92;
@@ -207,8 +212,7 @@ function pillTexture(text, sub, accentColor, iconType, isCluster = false) {
   g.strokeStyle = accentColor;
   g.lineWidth = isCluster ? 2.5 : 2.0;
 
-  g.beginPath();
-  g.roundRect(4, 4, c.width - 8, c.height - 8, isCluster ? 12 : 10);
+  rr(g, 4, 4, c.width - 8, c.height - 8, isCluster ? 12 : 10);
   g.fill();
   g.stroke();
 
@@ -234,26 +238,26 @@ function pillTexture(text, sub, accentColor, iconType, isCluster = false) {
   g.textBaseline = "middle";
 
   if (isCluster) {
-    g.font = "bold 26px 'JetBrains Mono', system-ui, sans-serif";
+    g.font = "bold 26px " + MONO;
     g.letterSpacing = "1px";
     g.fillText(text, textX, 36);
     g.fillStyle = "#94a3b8";
-    g.font = "18px 'JetBrains Mono', monospace";
+    g.font = "18px " + MONO;
     g.fillText(sub, textX, 72);
   } else if (sub) {
     // Cas étiquette centrale
-    g.font = "bold 24px 'JetBrains Mono', system-ui, sans-serif";
+    g.font = "bold 24px " + MONO;
     g.fillText(text, textX, 30);
     g.fillStyle = "#94a3b8";
-    g.font = "18px 'JetBrains Mono', monospace";
+    g.font = "18px " + MONO;
     g.fillText(sub, textX, 60);
   } else {
     // Nœud standard
-    g.font = "bold 26px 'Plus Jakarta Sans', system-ui, sans-serif";
+    g.font = "bold 26px " + SANS;
     g.fillText(text, textX, 30);
     g.fillStyle = "#94a3b8";
-    g.font = "18px 'JetBrains Mono', monospace";
-    g.fillText(NODE_ROLES[text] || "", textX, 58);
+    g.font = "18px " + MONO;
+    g.fillText(role || "", textX, 58);
   }
 
   const tex = new CanvasTexture(c);
@@ -262,17 +266,17 @@ function pillTexture(text, sub, accentColor, iconType, isCluster = false) {
   return { tex, ratio: c.width / c.height };
 }
 
-// Générateur de texture de halo lumineux
+// Générateur de texture de halo lumineux (blanc pur, teinté par thème via material.color)
 function createGlowTexture() {
   const c = document.createElement("canvas");
   c.width = 128;
   c.height = 128;
   const g = c.getContext("2d");
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, "rgba(255, 255, 255, 1)");
-  grad.addColorStop(0.18, "rgba(0, 245, 255, 0.7)");
-  grad.addColorStop(0.45, "rgba(0, 150, 255, 0.25)");
-  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.25, "rgba(255,255,255,0.55)");
+  grad.addColorStop(0.6, "rgba(255,255,255,0.12)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const tex = new CanvasTexture(c);
@@ -308,13 +312,12 @@ function createIcosahedronWireframe() {
 }
 
 export function computeLayout({ w, h }) {
-  const u = VIEW_H / h;
-  const freeW = w * u;
-  const freeH = (h - TOP_PX - BOTTOM_PX) * u;
-  const scale = Math.min(1, freeW / BBOX_W, freeH / BBOX_H) * SIZE;
-  const x = -BBOX_CX * scale;
-  const y = ((BOTTOM_PX - TOP_PX) / 2) * u - BBOX_CY * scale;
-  return { scale, x, y };
+  const W = Math.max(1, w || 1), H = Math.max(1, h || 1);
+  const u = VIEW_H / H;
+  const freeW = W * u;
+  const freeH = Math.max(0, H - TOP_PX - BOTTOM_PX) * u;
+  const scale = Math.max(0.05, Math.min(1, freeW / BBOX_W, freeH / BBOX_H) * SIZE);
+  return { scale, x: -BBOX_CX * scale, y: ((BOTTOM_PX - TOP_PX) / 2) * u - BBOX_CY * scale };
 }
 
 export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula", getSettings = () => ({}), bus } = {}) {
@@ -330,12 +333,17 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
   let mx = 0;
   let my = 0;
   let hasRenderedReduced = false;
+  let lastT = null;
+  let frames = 0;
+  let unsubscribeSettings = null;
 
   const disposables = [];
   const track = (o) => { if (o) disposables.push(o); return o; };
 
+  const WHITE = new Color(1, 1, 1);
   const tint = { a: new Color(), b: new Color() };
   let worldGroup, coreGroup, coreWire, coreInner, glowSprite;
+  let glowTex = null;
   let orbitalRings = [];
   let links = [];
   let gridLines;
@@ -366,8 +374,8 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     scene.add(gridLines);
   }
 
-  function addLabel(group, text, sub, x, y, h, accentColor, iconType, isCluster = false) {
-    const { tex, ratio } = pillTexture(text, sub, accentColor, iconType, isCluster);
+  function addLabel(group, text, sub, x, y, h, accentColor, iconType, isCluster = false, role = null) {
+    const { tex, ratio } = pillTexture(text, sub, accentColor, iconType, isCluster, role);
     const mat = track(new SpriteMaterial({
       map: tex,
       transparent: true,
@@ -410,6 +418,7 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
 
     const pMat = track(new PointsMaterial({
       color: new Color(clusterColor),
+      map: glowTex,
       size: 5,
       sizeAttenuation: false,
       transparent: true,
@@ -444,7 +453,7 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     buildGrid();
 
     // Halo d'arrière-plan central (bloom radial)
-    const glowTex = track(createGlowTexture());
+    glowTex = track(createGlowTexture());
     const glowMat = track(new SpriteMaterial({
       map: glowTex,
       transparent: true,
@@ -468,8 +477,8 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     const wireMat = track(new LineBasicMaterial({
       transparent: true,
       opacity: 0.72 * FADE,
-      blending: AdditiveBlending,
-      linewidth: 1.5
+      blending: AdditiveBlending
+      // linewidth: 1.5 (ignoré par WebGL, conservé pour documentation)
     }));
     coreWire = new LineSegments(wireGeom, wireMat);
     coreWire.scale.setScalar(1.2);
@@ -543,13 +552,15 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
       addLabel(worldGroup, cl.label, cl.sub, cx, cy, 1.45, cl.color, null, true);
 
       // Lien de la grappe vers le point d'ancrage du hub
-      addSLink(worldGroup, cl.anchor, new Vector3(cx, cy, 0), cx === 0 ? 0 : 0.8, cl.color);
+      const clusterBend = cl.id === "infra" ? 0 : 0.8;
+      addSLink(worldGroup, cl.anchor, new Vector3(cx, cy, 0), clusterBend, cl.color);
 
       // Liens et étiquettes des nœuds
       cl.nodes.forEach(node => {
         const [nx, ny] = node.pos;
-        addLabel(worldGroup, node.name, null, nx, ny, 0.95, cl.color, node.icon, false);
-        addSLink(worldGroup, new Vector3(cx, cy, 0), new Vector3(nx * 0.92, ny, 0), (cy === -5.6) ? 0.3 : 0.5, cl.color);
+        addLabel(worldGroup, node.name, null, nx, ny, 0.95, cl.color, node.icon, false, node.role);
+        const bend = cl.id === "infra" ? 0.3 : 0.5;
+        addSLink(worldGroup, new Vector3(cx, cy, 0), new Vector3(nx * NODE_LINK_PULL, ny, 0), bend, cl.color);
       });
     });
 
@@ -567,15 +578,18 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     tint.b.setRGB(...th.b, SRGBColorSpace);
 
     // Garde-fou de lisibilité
-    tint.a.lerp(new Color(1, 1, 1), 0.35);
-    tint.b.lerp(new Color(1, 1, 1), 0.20);
+    tint.a.lerp(WHITE, 0.35);
+    tint.b.lerp(WHITE, 0.20);
 
-    // Teinte la grille et le cœur
+    // Teinte la grille, le cœur et le halo
     if (gridLines) {
       gridLines.material.color.copy(tint.b);
     }
     if (coreWire) {
       coreWire.material.color.copy(tint.a);
+    }
+    if (glowSprite) {
+      glowSprite.material.color.copy(tint.a);
     }
   }
 
@@ -599,13 +613,30 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     worldGroup.scale.setScalar(layout.scale);
     worldGroup.position.set(layout.x, layout.y, 0);
 
+    // Ajuster la taille des particules selon l'échelle (clamp 2..6 px)
+    const particleSize = Math.min(6, Math.max(2, 5 * layout.scale));
+    links.forEach(l => { if (l.pts?.material) l.pts.material.size = particleSize; });
+
     if (getSettings().animations === "reduced") {
       hasRenderedReduced = false;
+      renderStatic();
+    }
+  }
+
+  function renderStatic() {
+    frames++;
+    if (renderer && scene) {
+      applyTheme();
+      renderer.render(scene, camera);
     }
   }
 
   function renderFrame(now) {
+    if (!renderer || !scene) return;
     const t = now / 1000;
+    const dt = lastT === null ? 0 : Math.min(0.05, Math.max(0, t - lastT));
+    lastT = t;
+    frames++;
     currentBass += (bass - currentBass) * 0.12;
 
     applyTheme();
@@ -618,8 +649,11 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     coreInner.rotation.z = -t * 0.25;
 
     // 2. Animation des anneaux orbitaux et de leurs satellites
+    // Rotation de base = temps absolu (frame-rate independent), modulation bass = dt
     orbitalRings.forEach(r => {
-      r.group.rotation.z += r.speed * 0.015 * (1 + currentBass * 0.5);
+      const baseRotation = t * r.speed * 0.9;
+      const bassModulation = r.speed * 0.9 * currentBass * 0.5 * dt;
+      r.group.rotation.z = baseRotation + bassModulation;
 
       r.satellites.forEach(sat => {
         const angle = sat.baseAngle + t * r.speed * 0.45 * (1 + currentBass * 0.5);
@@ -677,36 +711,46 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     renderer.setClearColor(0x000000, 0);
     build();
     resize();
+    canvas.style.display = "";
+    renderStatic();
 
     window.addEventListener("resize", onWindowResize);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
     if (bus?.on) {
       unsubscribeBus = bus.on("glsl:frame", (d) => {
-        bass = d.bass || 0;
-        const now = d.now || performance.now();
+        const b = Number(d?.bass);
+        bass = Number.isFinite(b) ? Math.min(1, Math.max(0, b)) : 0;
+        const now = Number.isFinite(d?.now) ? d.now : performance.now();
 
-        const isReduced = getSettings().animations === "reduced";
-        const isEco = getSettings().perf === "eco";
+        const S = getSettings();
+        const isReduced = S.animations === "reduced";
+        const isEco = S.perf === "eco";
 
         if (isReduced) {
           if (!hasRenderedReduced || getTheme() !== themeKey) {
-            renderFrame(now);
+            renderStatic();
             hasRenderedReduced = true;
           }
           return;
         }
 
-        if (isEco) {
-          if (now - lastTime < 1000 / 30 - 1) return;
-        } else {
-          if (now - lastTime < 1000 / 60 - 1) return;
-        }
+        const interval = isEco ? 1000 / 30 : 1000 / 60;
+        if (now - lastTime < interval - 1) return;
         lastTime = now;
 
         if (!document.hidden) {
           renderFrame(now);
         }
+      });
+
+      unsubscribeSettings = bus.on("settings", ({ key } = {}) => {
+        if (key === "perf") resize();
+        if (key === "animations") {
+          hasRenderedReduced = false;
+          if (getSettings().animations === "reduced") renderStatic();
+        }
+        if (key === "theme" && getSettings().animations === "reduced") renderStatic();
       });
     }
 
@@ -723,6 +767,10 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
       unsubscribeBus();
       unsubscribeBus = null;
     }
+    if (unsubscribeSettings) {
+      unsubscribeSettings();
+      unsubscribeSettings = null;
+    }
     window.removeEventListener("resize", onWindowResize);
     window.removeEventListener("pointermove", onPointerMove);
 
@@ -730,6 +778,23 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
       if (typeof d.dispose === "function") d.dispose();
     });
     disposables.length = 0;
+
+    if (scene) {
+      scene.clear();
+      scene = null;
+    }
+    camera = null;
+    worldGroup = coreGroup = coreWire = coreInner = glowSprite = gridLines = null;
+    links = [];
+    orbitalRings = [];
+    glowTex = null;
+
+    themeKey = null;
+    hasRenderedReduced = false;
+    lastTime = 0;
+    lastT = null;
+    bass = 0;
+    currentBass = 0;
 
     if (renderer) {
       renderer.dispose();
@@ -743,6 +808,19 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     resize,
     stop,
     destroy,
-    get mode() { return mode; }
+    get mode() { return mode; },
+    get stats() {
+      return {
+        mode,
+        frames,
+        themeKey,
+        bass: currentBass,
+        links: links.length,
+        rings: orbitalRings.length,
+        ringAngle: orbitalRings[0]?.group.rotation.z ?? 0,
+        gridColor: gridLines?.material.color.getHexString() ?? null,
+        disposables: disposables.length
+      };
+    }
   };
 }
