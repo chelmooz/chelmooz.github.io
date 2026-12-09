@@ -1445,90 +1445,70 @@ test(15, "NetBypass : parcours complet mission 3 — FIELD-KIT vers SRV-DATA", a
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "netbypass");
   const api = os.apps.netbypass.api;
-  
-  // Niveau 3 DMZ/VPN
+
   const levelSelect = w.querySelector("#nb-level-select");
   levelSelect.value = "2";
   levelSelect.dispatchEvent(new Event("change"));
   await wait(100);
-  
-  // Démarrer
   w.querySelector("#nb-overlay button").click();
   await wait(100);
-  
-  // 1. FIELD-KIT (index 0) est déjà visité
-  // 2. Aller vers AP-ROGUE (index 1) - VLAN 50
-  api.selectCell(1);
-  await wait(50);
+
+  /* Pivote le nœud jusqu'à sa rotation solution (rotations[i] === 0) */
+  const align = (i) => { let g = 0; while (api.getState().rotations[i] !== 0 && g++ < 4) api.selectCell(i); };
+  /* Sélectionne puis aligne : requis pour afficher le panneau ACL du pare-feu */
+  const focusAndAlign = (i) => { api.selectCell(i); align(i); };
+
+  // 1. Source -> AP-ROGUE -> VPN-GW : le tunnel se négocie
+  align(1); align(2);
   let s = api.getState();
   expect(s.visited).toContain(1);
-  expect(s.vlanAccess[50]).toBe(true);
-  
-  // 3. Aller vers VPN-GW (index 2) - VLAN 50, déclenche négociation VPN
-  api.selectCell(2);
-  await wait(50);
-  s = api.getState();
   expect(s.visited).toContain(2);
+  expect(s.vlanAccess[50]).toBe(true);
   expect(s.vpnPhase).toBe("negotiating");
   expect(s.vpnActive).toBe(false);
   expect(s.vlanAccess[30]).toBe(false);
-  
-  // 4. Tenter d'aller vers FW-DMZ (index 3) - VLAN 30, sans VPN -> REFUSÉ
-  api.selectCell(3);
-  await wait(50);
+
+  // 2. Sans tunnel, FW-DMZ (VLAN 30) n'est pas alimenté
+  focusAndAlign(3);
   s = api.getState();
   expect(s.visited.includes(3)).toBe(false);
-  
-  // Attendre la fin de la négociation VPN
+
+  // 3. Fin de négociation (1,5 s)
   await wait(3000);
   s = api.getState();
   expect(s.vpnActive).toBe(true);
   expect(s.vpnPhase).toBe("established");
   expect(s.vlanAccess[30]).toBe(true);
-  
-  // 5. Aller vers FW-DMZ (index 3) - VLAN 30, VPN actif -> affiche panneau ACL
-  api.selectCell(3);
-  await wait(100);
-  s = api.getState();
-  // Firewall non visité tant que non déverrouillé
-  expect(s.visited.includes(3)).toBe(false);
+
+  // 4. FW-DMZ alimenté mais verrouillé : panneau ACL + bouton actif
+  expect(s.visited).toContain(3);
   expect(s.unlocked.includes(3)).toBe(false);
-  
-  // 6. FW-DMZ est un firewall, doit être déverrouillé via ACL
-  const actionPanel = w.querySelector("#nb-action");
-  expect(actionPanel.innerHTML).toContain("ACL ACTIVE");
-  
-  // Déverrouiller le firewall
-  const unlockBtn = w.querySelector("#nb-unlock");
+  expect(w.querySelector("#nb-action").innerHTML).toContain("ACL ACTIVE");
+  let unlockBtn = w.querySelector("#nb-unlock");
+  expect(!!unlockBtn).toBe(true);
+  expect(unlockBtn.disabled).toBe(false);
+  unlockBtn.click();
+  await wait(50);
+  expect(api.getState().unlocked).toContain(3);
+
+  // 5. Branche sud : IDS-SENSOR (6) alimenté puis débloqué
+  focusAndAlign(6);
+  unlockBtn = w.querySelector("#nb-unlock");
   expect(!!unlockBtn).toBe(true);
   unlockBtn.click();
   await wait(50);
-  
-  s = api.getState();
-  expect(s.unlocked).toContain(3);
-  
-  // 7. Maintenant aller vers FW-DMZ (index 3) - maintenant déverrouillé -> visité
-  api.selectCell(3);
-  await wait(100);
-  s = api.getState();
-  expect(s.visited).toContain(3);
-  
-  // 6. Aller vers BASTION (index 4) - VLAN 30
-  api.selectCell(4);
-  await wait(50);
-  s = api.getState();
-  expect(s.visited).toContain(4);
-  
-  // 7. Aller vers SRV-DATA (index 5) - VLAN 30, GOAL
-  api.selectCell(5);
-  await wait(50);
+  expect(api.getState().unlocked).toContain(6);
+
+  // 6. Relais sud + SRV-DATA : verrou 1/2, pas encore gagné
+  align(7); align(8); align(9); align(5);
+  expect(api.getState().status).toBe("running");
+
+  // 7. BASTION (nœud temporisé) en dernier : 2e entrée -> gagné
+  align(4);
   s = api.getState();
   expect(s.visited).toContain(5);
-  
-  // Vérifier que la mission est gagnée (goal atteint)
-  s = api.getState();
   expect(s.status).toBe("won");
-  
+
   closeApp(ctx, "netbypass");
 });
 

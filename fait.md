@@ -59,3 +59,49 @@ Tous les tests passent : **81/81 TDD** + **6/6 Monkey** → **TOUT EST VERT**
 1. **EmailJS Dashboard** : Dans le template `template_etpvyy5`, mettre l'adresse `chelmooz@gmail.com` en dur dans le champ "To" et retirer `{{to_email}}` et `{{cc_email}}` pour verrouiller le relais sur le contact entrant.
 2. Le partage Ghost utilise désormais `mailto:` côté navigateur — aucune trace côté serveur.
 3. Les protections anti-abus (cooldown, validation longueur) sont côté client uniquement. Pour une robustesse accrue, configurer quotas/rate-limit dans le dashboard EmailJS ou ajouter un proxy serverless (Cloudflare Workers) avec hCaptcha.
+
+---
+
+# Mission NetBypass — Remplacement & Refactor (Bloc 15 bis)
+
+## Résumé
+Remplacement complet de `js/apps/netBypass.js` (puzzle rotation nœuds Watch Dogs 2) + tests unitaires + refactor clean-code. Tous les tests passent : **88/88 TDD** + **6/6 Monkey** → **TOUT EST VERT**.
+
+## Fichiers modifiés
+- `js/apps/netBypass.js` : réécriture complète (nouvelles mécaniques rotation, 3 niveaux, VPN single-clock, TTL, ACL, DHCP). API publique inchangée.
+- `tests/netBypass.test.mjs` : 20 assertions unitaires (harnais DOM stub, horloge unique `TICK_MS`).
+- `tests/tdd-suite.js` : 2 tests B15 adaptés au nouveau comportement
+  - "timeout VPN annulé lors du redémarrage" : test inchangé, module corrigé (overlay click en cours de partie → `reset()` + `start()`).
+  - "parcours mission 3" : réécrit pour la logique rotation (`align()`/`focusAndAlign()`), attend `visited`/`unlocked`/`vpnPhase` cohérents.
+- `fait.md` : ce rapport.
+
+## Gates validés
+| Gate | Commande | Résultat |
+|------|----------|----------|
+| G0 | Recon (git status, branch, log, remote, grep refs) | ✅ |
+| G1 | `node tests/netBypass.test.mjs` vs ancien module → RED (TypeError `rotations`) | ✅ |
+| G2 | Swap nouveau module, `node --check`, 20 assertions GREEN | ✅ |
+| G3 | Suite existante `npm run test:tdd` avant refactor → 86/88 (2 régressions identifiées) | ✅ |
+| G3b | Arbitrage : test 1 → 1a (fix module), test 2 → 1b (réécriture test) | ✅ |
+| G3c | Fix module + test réécrit → `npm run test:tdd` = 88/88 | ✅ |
+| G4 | Refactor clean-code (extract HTML, split HUD, constants, handlers) → 88/88 + Monkey | ✅ |
+| G5 | `fait.md` mis à jour | ✅ |
+| G6 | Commit + push autorisés | 🟡 En attente |
+
+## Résultats finaux
+```
+=== TDD ===
+88/88 tests passent
+
+=== MONKEY (seed 155930542) ===
+6/6 scénarios passent
+0 erreur runtime
+
+✅ TOUT EST VERT
+```
+
+## Contraintes respectées
+- Zéro édition CSS (conflits `nb-*` listés, arbitrage "laisser tel quel" suivi).
+- API publique inchangée : `createNetBypassApp(env)`, `getNetBypassState()`, `api.{selectCell,pause,resume,getState}`.
+- Fichiers hors périmètre (`.bak`, `.patch`, `tmpserve2.out`) non stagés.
+- Pas de `git reset --hard`, pas de force push, pas de modification hors scope.
