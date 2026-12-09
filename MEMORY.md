@@ -123,3 +123,21 @@
   - *Fichiers :* `js/core/infraLayer.js`, `MEMORY.md`, `TODO_PROGRESS.md`.
   - *Contrats :* inchangés — `createInfraLayer({canvas,themes,getTheme,getSettings,bus})` → `{init,resize,stop,destroy,mode}` ; `computeLayout({w,h})` et constantes (VIEW_H, TOP_PX, BOTTOM_PX, BBOX_*, SIZE, FADE) identiques.
   - *Décisions :* uniquement les 25 exports de `three.min.js` (icosaèdre construit à la main, halo = sprite additif, grille = LineSegments, aucun bloom/composer) ; 3 anneaux cyan/vert/orange avec satellites ; couleurs de grappe fixes ; liens ancrés sur le cœur (Bézier quadratique) ; icônes dessinées en Canvas 2D ; sous-titres de rôle sans métrique inventée (`NODE_ROLES`) ; étiquettes fond .44 / opacité .6 (inchangé) ; mode `reduced` : frame statique redessinée au resize et au changement de thème ; `init()` idempotent et `build()` réinitialise `links`/`orbitalRings`.
+
+- **Bloc 19.1 — InfraLayer v3 hardening**
+  - *Fichiers :* `js/core/infraLayer.js`, `tests/tdd-suite.js`, `tests/monkey.js`, `js/main.js`, `MEMORY.md`, `TODO_PROGRESS.md`.
+  - *Contrats :* inchangés — API publique stable ; ajout hook `stats` sur instance retournée (`frames`, `themeKey`, `gridColor`, `ringAngle`, `bass`, `links`, `rings`, `disposables`, `mode`) ; export `drawIcon` pour test unitaire ; `window.__OS__.themes` exposé (fix tests B16).
+  - *Décisions & leçons :*
+    - `computeLayout` clampé : `scale ≥ 0.05`, `freeH ≥ 0` (évite scale négatif sur hauteurs dégénérées ≤148px).
+    - Pins CPU recentrés (`x+p`, `y+p` au lieu de `p` absolu).
+    - `destroy()` reset `themeKey`, `lastT`, `lastTime`, `scene.clear()`, refs nullées → re-init teinté correctement (Monkey 5b).
+    - Première frame statique à l'`init()`/`resize()` + abonnement bus `settings` (perf/animations/theme) → survit au fallback GLSL CSS (plus de `glsl:frame`).
+    - Payloads bus blindés : `bass` clampé `[0,1]`, `now` fini, `undefined`/`NaN`/string tolérés.
+    - Rotation anneaux en `dt` (0.9 × dt × (1+bass×0.5)) + clamp 50ms → équité 30/60 fps prouvée par test.
+    - Halo blanc pur teinté par thème via `material.color` (plus de cyan figé).
+    - Particules `map: glowTex` (rondes) + taille `clamp(2, 6, 5×scale)` → proportionnées sur mobile.
+    - Stack fonts honnête (`ui-monospace`/`system-ui`) — 0 Ko webfonts.
+    - `roundRect` fallback (`rr()` helper) pour Safari <16.
+    - `NODE_ROLES` → `role` dans chaque nœud `CLUSTERS` ; bends par `cl.id` (plus de floats magiques) ; constante `NODE_LINK_PULL=0.92` ; `WHITE` module-level ; `track(curve)` et `linewidth:1.5` supprimés.
+    - Monkey 5b étendu : vrai resize CSS (`style.width/height`), hauteur dégénérée 375×120, fuzz bus privé, `destroy→init` teinté, restauration `cssText`.
+    - Tests B16 corrigés : `os.themes` + `os.state.theme` au lieu de `os.glsl.thems`/`os.glsl.getTheme()` inexistants.

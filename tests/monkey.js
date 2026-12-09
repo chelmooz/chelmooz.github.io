@@ -336,11 +336,15 @@ export async function runMonkeySuite(options = {}) {
         const infra = await import("/js/core/infraLayer.js");
         const infraCanvas = doc.getElementById("infra-canvas");
         const bgCanvas = doc.getElementById("bg-canvas");
-        const mod = infra.createInfraLayer({ canvas: infraCanvas, themes: os.glsl.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: os.bus });
+        const mod = infra.createInfraLayer({ canvas: infraCanvas, themes: os.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: os.bus });
         mod.init();
-        // resize 375 -> 1920
-        infraCanvas.width = 375; infraCanvas.height = 600; mod.resize();
-        infraCanvas.width = 1920; infraCanvas.height = 1080; mod.resize();
+        // vrai resize CSS (clientWidth change réellement)
+        const prevCss = infraCanvas.style.cssText;
+        infraCanvas.style.cssText += ";width:375px;height:667px"; mod.resize();
+        infraCanvas.style.cssText += ";width:1920px;height:1080px"; mod.resize();
+        // hauteur dégénérée (ancien scale négatif)
+        infraCanvas.style.cssText += ";width:375px;height:120px"; mod.resize();
+        infraCanvas.style.cssText = prevCss; mod.resize();
         // double init
         mod.init();
         // destroy pendant frame
@@ -356,16 +360,28 @@ export async function runMonkeySuite(options = {}) {
         doc.dispatchEvent(new Event("visibilitychange"));
         await sleep(50);
         doc.dispatchEvent(new Event("visibilitychange"));
-        // vérification que #bg-canvas reste visible même si infra échoue
-        const style = getComputedStyle(bgCanvas);
-        if (style.display === "none") problems.push("#bg-canvas masqué à tort");
+        // fuzz du payload sur bus privé (ne pollue pas les widgets/main infra)
+        const { createEventBus } = await import("/js/core/eventBus.js");
+        const fuzzBus = createEventBus();
+        const fuzzMod = infra.createInfraLayer({ canvas: infraCanvas, themes: os.themes, getTheme: () => os.state.theme, getSettings: () => os.state, bus: fuzzBus });
+        fuzzMod.init();
+        for (const p of [undefined, { bass: NaN }, { bass: "x" }, { bass: -3 }, { bass: 42 }]) fuzzBus.emit("glsl:frame", p);
+        if (!Number.isFinite(fuzzMod.stats.bass)) problems.push("bass non borné après fuzz");
+        fuzzMod.destroy();
+        // destroy → init : teinte réappliquée
+        mod.destroy(); mod.init();
+        os.bus.emit("glsl:frame", { bass: 0, now: performance.now() });
+        if (!mod.stats.gridColor) problems.push("grille non teintée après re-init");
         mod.destroy();
         os.state.animations = "all";
         os.state.perf = "max";
+        // vérification que #bg-canvas reste visible même si infra échoue
+        const style = getComputedStyle(bgCanvas);
+        if (style.display === "none") problems.push("#bg-canvas masqué à tort");
       } catch (e) {
         problems.push(`erreur: ${e.message}`);
       }
-      return { pass: problems.length === 0, detail: problems.length ? problems.join(" · ") : "resize, double init, destroy, reduced, eco, hidden tab OK" };
+      return { pass: problems.length === 0, detail: problems.length ? problems.join(" · ") : "resize, double init, destroy, reduced, eco, hidden tab, fuzz, re-init tinted OK" };
     });
 
     // --- 6. Zéro erreur runtime (toujours évalué en dernier) ---
