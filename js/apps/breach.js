@@ -1,300 +1,257 @@
 /**
- * Breach Protocol — reconstruction du mini-jeu NETTECH.
- * Contrat Web-OS conservé : createBreachApp(env), getBreachState(), breachApi.
+ * Breach Protocol — mini-jeu NETTECH.
+ * Contrat Web-OS : createBreachApp(env), getBreachState(), breachApi.
  */
 export const breachState = { status:"idle", difficulty:"NORMAL", score:0, timeRemaining:35, buffer:[], targets:[], completedTargets:[], selectedCell:null, lastDirection:"row", focusRow:0, focusCol:0 };
+export let breachApi = null;
 export function getBreachState(){ return {...breachState, buffer:[...breachState.buffer], targets:breachState.targets.map(x=>({...x,sequence:[...x.sequence]})), completedTargets:[...breachState.completedTargets], selectedCell:breachState.selectedCell&&{...breachState.selectedCell}}; }
 
-const CODES=["BD","1C","55","E9","7A","3F","A2","9C"];
-
-const DIFFICULTIES = {
-  EASY: {
-    name: "EASY",
-    matrixSize: 5,
-    capacity: 6,
-    time: 45,
-    targets: [
-      ["BD","1C"],
-      ["1C","55"]
-    ],
-    matrix: [
-      ["55","BD","1C","E9","55"],
-      ["E9","1C","55","BD","7A"],
-      ["BD","1C","E9","55","1C"],
-      ["55","E9","BD","1C","7A"],
-      ["1C","55","7A","BD","E9"]
-    ]
-  },
-  NORMAL: {
-    name: "NORMAL",
-    matrixSize: 6,
-    capacity: 7,
-    time: 35,
-    targets: [
-      ["BD","1C"],
-      ["1C","55","1C"],
-      ["55","BD","1C"]
-    ],
-    matrix: [
-      ["55","BD","1C","E9","55","7A"],
-      ["E9","1C","55","BD","7A","1C"],
-      ["BD","1C","E9","55","1C","BD"],
-      ["55","E9","BD","1C","7A","55"],
-      ["1C","55","7A","BD","E9","1C"],
-      ["E9","BD","55","1C","55","7A"]
-    ]
-  },
-  HARD: {
-    name: "HARD",
-    matrixSize: 7,
-    capacity: 8,
-    time: 25,
-    targets: [
-      ["BD","1C","55"],
-      ["1C","55","1C","E9"],
-      ["55","BD","1C","7A"],
-      ["E9","1C","55","BD"]
-    ],
-    matrix: [
-      ["55","BD","1C","E9","55","7A","3F"],
-      ["E9","1C","55","BD","7A","1C","A2"],
-      ["BD","1C","E9","55","1C","BD","9C"],
-      ["55","E9","BD","1C","7A","55","3F"],
-      ["1C","55","7A","BD","E9","1C","A2"],
-      ["E9","BD","55","1C","55","7A","9C"],
-      ["3F","A2","9C","3F","A2","9C","3F"]
-    ]
-  }
+const CODES=["1C","55","BD","E9","7A"];
+const DIFFICULTIES={
+  EASY:{size:5,capacity:6,time:45,lengths:[2,2,3]},
+  NORMAL:{size:6,capacity:7,time:35,lengths:[2,3,3]},
+  HARD:{size:7,capacity:8,time:25,lengths:[3,4,4]}
 };
 
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CSS=`
+.bpx{--y:#d0ed57;--c:#5ee9f0;position:relative;height:100%;overflow:auto;box-sizing:border-box;padding:14px;background:#14121a;color:var(--y);font:13px/1.4 Rajdhani,"Arial Narrow",sans-serif}
+.bpx .bp-top,.bpx .bp-layout{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;align-items:flex-start}
+.bpx .box{border:1px solid var(--y)}
+.bpx h3{margin:0;padding:4px 8px;font-size:13px;background:var(--y);color:#14121a}
+.bpx .bp-clock{flex:1}
+.bpx #bp-timer{font-size:22px;border:1px solid var(--y);padding:0 10px;margin-left:10px}
+.bpx #bp-bar{height:3px;background:var(--y);margin-top:6px}
+.bpx #bp-buffer{display:flex;gap:5px;padding:7px}
+.bpx .bp-slot{width:24px;height:24px;display:grid;place-items:center;border:1px dashed #6d7a35}
+.bpx .bp-slot.filled{border:1px solid var(--y)}
+.bpx .bp-grid{display:grid;padding:8px;outline:none}
+.bpx .bp-code{width:38px;height:32px;border:1px solid transparent;border-radius:0;background:none;color:var(--y);font:inherit;font-size:15px;padding:0}
+.bpx .bp-code.valid{background:#2c2c3c;cursor:pointer}
+.bpx .bp-code.selected{color:#555a45}
+.bpx .bp-code.match{border-color:var(--y)}
+.bpx .bp-code.focused.valid{border-color:var(--c);color:var(--c);box-shadow:0 0 8px var(--c),inset 0 0 6px var(--c)}
+.bpx .bp-target-panel{flex:1;min-width:260px}
+.bpx .bp-target{display:flex;justify-content:space-between;gap:8px;padding:8px}
+.bpx .bp-seq span{display:inline-block;padding:0 4px;border:1px solid transparent;cursor:help}
+.bpx .bp-seq span.hit{border-color:var(--y)}
+.bpx .bp-target.done{background:var(--y);color:#14121a}
+.bpx .bp-target.done .hit{border-color:#14121a}
+.bpx .bp-footer{display:flex;flex-wrap:wrap;gap:14px;justify-content:flex-end;opacity:.7}
+.bpx .bp-overlay{position:absolute;inset:auto 14px 36px;padding:10px;background:#14121af2;border:1px solid var(--y);text-align:center}
+.bpx .bp-overlay[hidden]{display:none}
+.bpx .bp-overlay h3{margin-bottom:6px}
+.bpx #bp-start{background:var(--y);color:#14121a;border:0;padding:6px 16px;font:inherit;cursor:pointer}`;
 
 export function createBreachApp(env){
-  const {t,icon,Audio,store}=env; 
-  let body=null, difficulty="NORMAL", matrix=[], targets=[], path=[], buffer=[], direction="row", time=35, score=0, status="idle", interval=0, selected=null, api=null, focusRow=0, focusCol=0, keyHandler=null;
-  
-  function getCfg(){
-    return DIFFICULTIES[difficulty];
-  }
-  
-  function fresh(){
-    const cfg = getCfg();
-    matrix = cfg.matrix.map(r=>[...r]);
-    targets = cfg.targets.map((sequence,i)=>({sequence:[...sequence],completed:false,index:i}));
-    path=[]; buffer=[]; direction="row"; time=cfg.time; score=0; selected=null; status="idle"; focusRow=0; focusCol=0;
-    clearInterval(interval); interval=0; sync(); 
-  }
-  
-  function sync(){ 
-    const cfg = getCfg();
-    Object.assign(breachState,{status,difficulty,score,timeRemaining:Math.max(0,Math.ceil(time)),buffer:[...buffer],targets:targets.map(x=>({...x,sequence:[...x.sequence]})),completedTargets:targets.filter(x=>x.completed).map(x=>x.index),selectedCell:selected&&{...selected},lastDirection:direction, focusRow, focusCol}); 
-  }
-  
-  function startNewGame(){
-    fresh();
-    status="running";
-    interval=setInterval(()=>{time=Math.max(0,time-.1); if(time<=0) end(false); sync(); paintHud();},100);
-    sync(); paint();
-    if(body) body.querySelector("#bp-grid")?.focus();
-  }
-  
-  function resumeGame(){
-    if(status!=="paused") return;
-    status="running";
-    interval=setInterval(()=>{time=Math.max(0,time-.1); if(time<=0) end(false); sync(); paintHud();},100);
-    sync(); paint();
-    if(body) body.querySelector("#bp-grid")?.focus();
-  }
-  
-  function end(win){
-    clearInterval(interval); interval=0; status=win?"won":"lost";
-    if(win){ score+=Math.ceil(time)*10; try{store.set("breachBest",Math.max(Number(store.get("breachBest",0))||0,score));}catch{} }
-    sync(); paint();
-  }
-  
-  function select(r,c){
-    const cfg = getCfg();
-    if(status!=="running" || buffer.length>=cfg.capacity || path.some(p=>p[0]===r&&p[1]===c)) return;
-    path.push([r,c]); buffer.push(matrix[r][c]); selected={r,c}; direction=direction==="row"?"col":"row";
-    targets.forEach(x=>{if(!x.completed && contains(buffer,x.sequence)){x.completed=true; score+=100*x.sequence.length;}});
-    sync(); paint(); 
-    if(targets.every(x=>x.completed)) end(true); 
-    else if(buffer.length>=cfg.capacity) end(false);
-    else { focusRow=r; focusCol=c; }
-  }
-  
-  function contains(a,b){ return b.some((_,i)=>b.every((v,j)=>a[i+j]===v)); }
-  
-  function moveFocus(dr, dc){
-    if(status!=="running") return;
-    const cfg = getCfg();
-    const size = cfg.matrixSize;
-    let nr = focusRow + dr;
-    let nc = focusCol + dc;
-    if(nr<0) nr=0; if(nr>=size) nr=size-1;
-    if(nc<0) nc=0; if(nc>=size) nc=size-1;
-    
-    const valid = (path.length===0 ? nr===0 : direction==="row" ? nr===path[path.length-1][0] : nc===path[path.length-1][1]) 
-      && !path.some(p=>p[0]===nr && p[1]===nc);
-    
-    if(valid){
-      focusRow = nr; focusCol = nc;
-      const grid = body?.querySelector("#bp-grid");
-      const btn = grid?.querySelector(`[data-row="${focusRow}"][data-col="${focusCol}"]`);
-      if(btn) btn.focus();
-    }
-    sync(); paint();
-  }
-  
-  function selectFocus(){
-    if(status!=="running") return;
-    select(focusRow, focusCol);
-  }
-  
-  function handleKey(e){
-    const k = e.key;
-    if(k==="Escape"){
-      e.preventDefault();
-      if(status==="running") pause();
-      else if(status==="paused") resumeGame();
-      return;
-    }
-    if(status!=="running") return;
-    if(k==="ArrowUp"){ e.preventDefault(); moveFocus(-1,0); }
-    else if(k==="ArrowDown"){ e.preventDefault(); moveFocus(1,0); }
-    else if(k==="ArrowLeft"){ e.preventDefault(); moveFocus(0,-1); }
-    else if(k==="ArrowRight"){ e.preventDefault(); moveFocus(0,1); }
-    else if(k==="Enter" || k===" "){ e.preventDefault(); selectFocus(); }
-  }
-  
-  function contains(a,b){ return b.some((_,i)=>b.every((v,j)=>a[i+j]===v)); }
-  
-  function paintHud(){
-    if(!body) return; 
-    const cfg = getCfg();
-    const timer=body.querySelector("#bp-timer"); if(timer) timer.textContent=time.toFixed(1);
-    const sc=body.querySelector("#bp-score"); if(sc) sc.textContent=String(score);
-    const buf=body.querySelector("#bp-buffer"); if(buf) buf.innerHTML=Array.from({length:cfg.capacity},(_,i)=>`<span class="bp-slot ${buffer[i]?"filled":""}">${buffer[i]||"··"}</span>`).join("");
-    const tg=body.querySelector("#bp-targets"); if(tg) tg.innerHTML=targets.map(x=>`<div class="bp-target ${x.completed?"done":""}"><span class="bp-seq">${x.sequence.join("  ")}</span><b>${x.completed?"INSTALLÉ":"EN ATTENTE"}</b></div>`).join("");
-    const overlay=body.querySelector("#bp-overlay"); 
-    if(overlay){ 
-      overlay.hidden=status==="running"; 
-      if(status==="paused"){
-        overlay.querySelector("h3").textContent="PAUSE";
-        overlay.querySelector("p").textContent="Partie en pause. Appuyez sur Échap ou cliquez pour reprendre.";
-        overlay.querySelector("button").textContent="REPRENDRE";
-      } else {
-        overlay.querySelector("h3").textContent=status==="won"?"DAEMONS INSTALLÉS":status==="lost"?"ÉCHEC DE L'INTRUSION":"INTERFACE DE PROTOCOLE DE PIRATAGE";
-        overlay.querySelector("p").textContent=status==="won"?"Tous les daemons ont été chargés.":status==="lost"?"Temps écoulé ou mémoire tampon saturée.":"Sélectionnez un code sur la première ligne, puis alternez colonne et ligne.";
-        overlay.querySelector("button").textContent=status==="idle"?"INITIALISER LE PIRATAGE":"RECOMMENCER";
+  const {t,store}=env;
+  const rng=env.rng||Math.random;
+  let body=null, difficulty="NORMAL", matrix=[], targets=[], path=[], buffer=[], time=35, score=0, status="idle", interval=0, focusRow=0, focusCol=0;
+
+  const cfg=()=>DIFFICULTIES[difficulty];
+  const pick=a=>a[Math.floor(rng()*a.length)];
+  const $=s=>body?.querySelector(s);
+  const axis=()=>path.length%2?"col":"row";
+  const used=(r,c,p=path)=>p.some(x=>x[0]===r&&x[1]===c);
+  const isValid=(r,c)=>{
+    if(used(r,c)) return false;
+    if(!path.length) return r===0;
+    const [lr,lc]=path[path.length-1];
+    return axis()==="row"?r===lr:c===lc;
+  };
+  const validCells=()=>matrix.flatMap((row,r)=>row.map((_,c)=>[r,c])).filter(([r,c])=>isValid(r,c));
+  const contains=(a,b)=>a.some((_,i)=>b.every((v,j)=>a[i+j]===v));
+
+  // Séquences découpées dans un chemin légal : la grille est toujours soluble.
+  function generate(){
+    const {size,capacity,lengths}=cfg();
+    matrix=Array.from({length:size},()=>Array.from({length:size},()=>pick(CODES)));
+    const sol=[];
+    for(let i=0;i<capacity;i++){
+      const free=[];
+      for(let k=0;k<size;k++){
+        const [r,c]=!i?[0,k]:i%2?[k,sol[i-1][1]]:[sol[i-1][0],k];
+        if(!used(r,c,sol)) free.push([r,c]);
       }
+      sol.push(pick(free));
     }
+    const codes=sol.map(([r,c])=>matrix[r][c]);
+    targets=lengths.map((len,i)=>{
+      const start=Math.floor(i*(capacity-len)/(lengths.length-1));
+      return {sequence:codes.slice(start,start+len),completed:false,index:i};
+    });
   }
-  
-  function paint(){
-    if(!body) return;
-    const cfg = getCfg();
-    const grid = body.querySelector("#bp-grid");
-    if(!grid) return;
-    grid.innerHTML="";
-    matrix.forEach((row,r)=>row.forEach((code,c)=>{
-      const b=document.createElement("button");
-      b.className="bp-code";
-      b.textContent=code;
-      b.type="button";
-      b.dataset.row=r; b.dataset.col=c;
-      b.tabIndex = -1;
-      
-      const chosen=path.findIndex(p=>p[0]===r&&p[1]===c);
-      if(chosen>=0){ b.classList.add("selected"); b.dataset.order=String(chosen+1); }
-      
-      const isFocus = (r===focusRow && c===focusCol);
-      if(isFocus) b.classList.add("focused");
-      
-      const valid = status==="running" && (path.length===0 ? r===0 : direction==="row" ? r===path[path.length-1][0] : c===path[path.length-1][1]) && chosen<0;
-      if(valid) b.classList.add("valid");
-      b.disabled = !valid;
-      b.addEventListener("click",()=>select(r,c));
-      grid.appendChild(b);
-    }));
-    paintHud();
-    if(grid && status==="running"){
-      const btn = grid.querySelector(`[data-row="${focusRow}"][data-col="${focusCol}"]`);
-      if(btn) btn.focus();
-    }
+
+  function sync(){
+    const last=path[path.length-1];
+    Object.assign(breachState,{status,difficulty,score,timeRemaining:Math.max(0,Math.ceil(time)),buffer:[...buffer],targets:targets.map(x=>({...x,sequence:[...x.sequence]})),completedTargets:targets.filter(x=>x.completed).map(x=>x.index),selectedCell:last?{r:last[0],c:last[1]}:null,lastDirection:axis(),focusRow,focusCol});
   }
-  
+
+  function stopTimer(){ clearInterval(interval); interval=0; }
+  function startTimer(){
+    if(interval) return;
+    interval=setInterval(()=>{
+      time=Math.max(0,time-.1);
+      if(time<=0) end(); else { sync(); paintTimer(); }
+    },100);
+  }
+
+  function fresh(){
+    stopTimer(); generate();
+    path=[]; buffer=[]; time=cfg().time; score=0; status="idle"; focusRow=0; focusCol=0;
+    sync();
+  }
+
+  function startNewGame(){
+    if(status!=="idle") fresh();
+    status="running"; sync(); paint(); $("#bp-grid")?.focus();
+  }
+
   function pause(){
     if(status!=="running") return;
-    status="paused";
-    clearInterval(interval); interval=0;
-    sync(); paintHud();
+    status="paused"; stopTimer(); sync(); paint();
   }
-  
+
+  function resume(){
+    if(status!=="paused") return;
+    status="running";
+    if(path.length) startTimer();
+    sync(); paint(); $("#bp-grid")?.focus();
+  }
+
+  // Fin de partie : au moins un daemon chargé = succès.
+  function end(){
+    stopTimer();
+    status=targets.some(x=>x.completed)?"won":"lost";
+    if(status==="won"){
+      score+=Math.ceil(time)*10;
+      store.set("breachBest",Math.max(Number(store.get("breachBest",0))||0,score));
+    }
+    sync(); paint();
+  }
+
+  function select(r,c){
+    if(status!=="running"||!isValid(r,c)) return;
+    path.push([r,c]); buffer.push(matrix[r][c]); startTimer();
+    targets.forEach(x=>{ if(!x.completed&&contains(buffer,x.sequence)){ x.completed=true; score+=100*x.sequence.length; } });
+    const next=validCells();
+    if(next.length) [focusRow,focusCol]=next[0];
+    if(targets.every(x=>x.completed)||buffer.length>=cfg().capacity||!next.length) return end();
+    sync(); paint(); $("#bp-grid")?.focus();
+  }
+
+  // Déplacement le long de l'axe actif, en sautant les cases consommées.
+  function moveFocus(dr,dc){
+    let r=focusRow+dr, c=focusCol+dc;
+    while(r>=0&&c>=0&&r<cfg().size&&c<cfg().size){
+      if(isValid(r,c)){ setFocus(r,c); return; }
+      r+=dr; c+=dc;
+    }
+  }
+
+  function setFocus(r,c){
+    focusRow=r; focusCol=c; sync();
+    body?.querySelectorAll(".bp-code").forEach(b=>b.classList.toggle("focused",+b.dataset.row===r&&+b.dataset.col===c));
+  }
+
+  function handleKey(e){
+    if(e.key==="Escape"){
+      e.preventDefault();
+      if(status==="running") pause(); else resume();
+      return;
+    }
+    if(status!=="running"||e.target.tagName==="SELECT") return;
+    const move={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+    if(move){ e.preventDefault(); moveFocus(...move); }
+    else if(["Enter"," ","f","F"].includes(e.key)){ e.preventDefault(); if(!e.repeat) select(focusRow,focusCol); }
+  }
+
+  function paintTimer(){
+    const el=$("#bp-timer"); if(!el) return;
+    el.textContent=time.toFixed(2);
+    $("#bp-bar").style.width=(100*time/cfg().time)+"%";
+  }
+
+  // Nombre de codes d'une séquence déjà engagés en fin de tampon.
+  function progress(x){
+    if(x.completed) return x.sequence.length;
+    for(let n=x.sequence.length-1;n>0;n--){
+      if(n<=buffer.length&&x.sequence.slice(0,n).every((v,i)=>buffer[buffer.length-n+i]===v)) return n;
+    }
+    return 0;
+  }
+
+  function paint(){
+    const grid=$("#bp-grid"); if(!grid) return;
+    paintTimer();
+    $("#bp-score").textContent=score;
+    $("#bp-buffer").innerHTML=Array.from({length:cfg().capacity},(_,i)=>`<span class="bp-slot ${buffer[i]?"filled":""}">${buffer[i]||""}</span>`).join("");
+    $("#bp-targets").innerHTML=targets.map((x,i)=>`<div class="bp-target ${x.completed?"done":""}"><span class="bp-seq">${x.sequence.map((v,j)=>`<span data-code="${v}" class="${j<progress(x)?"hit":""}">${v}</span>`).join(" ")}</span><b>${x.completed?"INSTALLÉ":"DATAMINE_V"+(i+1)}</b></div>`).join("");
+    grid.style.gridTemplateColumns=`repeat(${cfg().size},38px)`;
+    grid.innerHTML=matrix.map((row,r)=>row.map((code,c)=>{
+      const done=used(r,c), valid=status==="running"&&isValid(r,c);
+      const cls=["bp-code",done&&"selected",valid&&"valid",r===focusRow&&c===focusCol&&"focused"].filter(Boolean).join(" ");
+      return `<button type="button" tabindex="-1" class="${cls}" data-row="${r}" data-col="${c}" ${valid?"":"disabled"}>${done?"[ ]":code}</button>`;
+    }).join("")).join("");
+    const over=status==="won"||status==="lost";
+    $("#bp-overlay").hidden=status==="running";
+    $("#bp-overlay h3").textContent={idle:"PROTOCOLE DE PIRATAGE",paused:"PAUSE",won:"DAEMONS INSTALLÉS",lost:"ÉCHEC DE L'INTRUSION"}[status]||"";
+    $("#bp-start").textContent=over?"RECOMMENCER":status==="paused"?"REPRENDRE":"INITIALISER LE PIRATAGE";
+  }
+
   function setDifficulty(d){
     if(!DIFFICULTIES[d]) return;
-    difficulty = d;
-    fresh();
+    difficulty=d; fresh();
+    const sel=$("#bp-difficulty"); if(sel) sel.value=d;
     paint();
-    const diffEl = body?.querySelector(".bp-difficulty .val");
-    if(diffEl) diffEl.textContent = t("breachDiff" + difficulty);
   }
-  
+
+  const api={
+    getState:getBreachState,
+    newGame:()=>{ fresh(); paint(); },
+    start:startNewGame,
+    selectCell:select,
+    getMatrix:()=>matrix.map(r=>[...r]),
+    pause, resume, setDifficulty
+  };
+
   function render(el){
     body=el; fresh();
-    body.innerHTML=`<section class="bp-game">
-      <header class="bp-top">
-        <div class="bp-brand">NET<span>TECH</span><small>BREACH PROTOCOL // v2.07</small></div>
-        <div class="bp-clock"><label>TEMPS DE PIRATAGE RESTANT</label><strong id="bp-timer">35.0</strong><i></i></div>
-        <div class="bp-difficulty"><label>DIFFICULTÉ</label>
-          <select id="bp-difficulty" aria-label="${esc(t("breachDifficulty"))}">
-            <option value="EASY">${esc(t("breachDiffEasy"))}</option>
-            <option value="NORMAL" selected>${esc(t("breachDiffNormal"))}</option>
-            <option value="HARD">${esc(t("breachDiffHard"))}</option>
-          </select>
-        </div>
-      </header>
-      <div class="bp-layout">
-        <section class="bp-matrix-panel">
-          <h3>MATRICE DE CODE <small>HEX / ACCESS GRID</small></h3>
-          <div id="bp-grid" class="bp-grid" tabindex="0" role="grid" aria-label="${esc(t("breachHint"))}"></div>
-          <p class="bp-instruction">SÉLECTION INITIALE : LIGNE 01 · ALTERNANCE LIGNE / COLONNE</p>
-        </section>
-        <aside class="bp-target-panel">
-          <h3>SÉQUENCES NÉCESSAIRES POUR CHARGER</h3>
-          <div id="bp-targets"></div>
-          <div class="bp-scoreline">SCORE <b id="bp-score">0</b></div>
-        </aside>
-      </div>
-      <footer class="bp-footer"><span>FLÈCHES : NAVIGATION</span><span>ENTRÉE / ESPACE : SÉLECTIONNER</span><span>ESC : PAUSE</span></footer>
-      <div id="bp-overlay" class="bp-overlay"><div class="bp-overlay-card"><small>NETTECH // CYBERDECK ACCESS</small><h3>INTERFACE DE PROTOCOLE DE PIRATAGE</h3><p>Sélectionnez un code sur la première ligne, puis alternez colonne et ligne.</p><button type="button" id="bp-start">INITIALISER LE PIRATAGE</button></div></div></section>`;
-    
-    body.querySelector("#bp-overlay button").addEventListener("click",()=>{
-      if(status==="idle") startNewGame();
-      else if(status==="paused") resumeGame();
-      else if(status==="won" || status==="lost") startNewGame();
-    });
-    body.querySelector("#bp-difficulty").addEventListener("change",(e)=>setDifficulty(e.target.value));
-    
-    const grid = body.querySelector("#bp-grid");
-    grid.addEventListener("keydown", handleKey);
-    
-    api={
-      getState:getBreachState,
-      newGame:()=>{fresh();paint();},
-      selectCell:(r,c)=>select(r,c),
-      pause:()=>{if(status==="running"){status="paused";clearInterval(interval);sync();paintHud();}},
-      resume:()=>{if(status==="paused")resumeGame();},
-      setDifficulty
-    };
-    
+    const opt=(v,k)=>`<option value="${v}" ${v===difficulty?"selected":""}>${t(k)}</option>`;
+    body.innerHTML=`<style>${CSS}</style><section class="bp-game bpx">
+<header class="bp-top">
+ <div class="bp-clock">TEMPS DE PIRATAGE RESTANT <strong id="bp-timer"></strong><div id="bp-bar"></div></div>
+ <div>MÉMOIRE TAMPON<div class="box" id="bp-buffer"></div></div>
+ <select id="bp-difficulty">${opt("EASY","breachDiffEasy")}${opt("NORMAL","breachDiffNormal")}${opt("HARD","breachDiffHard")}</select>
+</header>
+<div class="bp-layout">
+ <section class="box"><h3>MATRICE DE CODE</h3><div id="bp-grid" class="bp-grid" tabindex="0"></div></section>
+ <aside class="box bp-target-panel"><h3>SÉQUENCES NÉCESSAIRES POUR CHARGER</h3><div id="bp-targets"></div><div class="bp-target">SCORE <b id="bp-score">0</b></div></aside>
+</div>
+<footer class="bp-footer"><span>FLÈCHES : NAVIGATION</span><span>ENTRÉE / F : SÉLECTIONNER</span><span>ÉCHAP : PAUSE</span></footer>
+<div id="bp-overlay" class="bp-overlay"><h3></h3><button type="button" id="bp-start"></button></div>
+</section>`;
+    const root=$(".bp-game"), grid=$("#bp-grid"), list=$("#bp-targets");
+    root.addEventListener("keydown",handleKey);
+    grid.addEventListener("keydown",handleKey);
+    $("#bp-start").addEventListener("click",()=>status==="paused"?resume():startNewGame());
+    $("#bp-difficulty").addEventListener("change",e=>setDifficulty(e.target.value));
+    const cell=e=>e.target.closest(".bp-code");
+    grid.addEventListener("click",e=>{ const b=cell(e); if(b) select(+b.dataset.row,+b.dataset.col); });
+    grid.addEventListener("mouseover",e=>{ const b=cell(e); if(b&&!b.disabled) setFocus(+b.dataset.row,+b.dataset.col); });
+    // Survol d'un code cible : surligne ses occurrences dans la matrice.
+    const highlight=code=>grid.querySelectorAll(".bp-code").forEach(b=>b.classList.toggle("match",b.textContent===code));
+    list.addEventListener("mouseover",e=>highlight(e.target.dataset.code));
+    list.addEventListener("mouseleave",()=>highlight());
+    breachApi=api;
     paint();
     return ()=>{
-      clearInterval(interval);
-      if(grid) grid.removeEventListener("keydown", handleKey);
-      body=null; api=null;
+      stopTimer();
+      root.removeEventListener("keydown",handleKey);
+      grid.removeEventListener("keydown",handleKey);
+      status="idle"; sync();
+      body=null; breachApi=null;
     };
   }
-  
-  return {icon:"breach",color:"linear-gradient(135deg,#d5ff3f,#72a51c)",w:760,h:650,render, getState:getBreachState};
+
+  return {icon:"breach",color:"linear-gradient(135deg,#d5ff3f,#72a51c)",w:760,h:650,render,getState:getBreachState,api};
 }
