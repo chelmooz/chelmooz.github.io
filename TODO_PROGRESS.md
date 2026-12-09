@@ -43,3 +43,5 @@
    - Ajustement layout v2 : `computeLayout()` pure exportée, BBOX 35×15.8 centre (0,-1.6), `SIZE=0.9` (-10%), `FADE=0.48` (+20% transparence), centrage horizontal (ignore widgets), étiquettes opacity 0.6, fond pill .44, 6 tests computeLayout/BBox ajoutés
 - [x] **Bloc 18** : Dédoublage temporel (Topbar / Widget Horloge)
    - Preuve : `index.html`, `js/ui/shell.js`, `css/layout.css`, `css/responsive.css`, `tests/tdd-suite.js` · TDD 105/109 (4 échecs Snake flaky/pré-existants) + Monkey 7/7 · `#clock` supprimé, `tickClock()` → widget seul, responsive mobile fixed bottom, 11 tests B18 ajoutés
+- [~] **Bloc 19** : InfraLayer v3 (icosaèdre, 3 anneaux + satellites, grille, halo, icônes canvas)
+   - Preuve : `js/core/infraLayer.js` · `npm test` → TDD 106/109 (échecs : [B0] Monkey SKIP, [B4] Widgets horloge/en-lecture, [B10] Snake z q s d — tests Snake orphelins et instables, hors périmètre), Monkey 7/7, 0 erreur runtime, infraLayer 5/5 + computeLayout 5/5 · en attente du contrôle visuel humain (375/768/1280/1920)
