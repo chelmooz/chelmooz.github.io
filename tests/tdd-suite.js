@@ -1911,6 +1911,77 @@ test(16, "infraLayer : changement de thème sur les 5 thèmes sans exception", a
   infra.destroy();
 });
 
+test(16, "computeLayout : pure function, 375x667 rightPx=0", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const { scale, x, y } = mod.computeLayout({ w: 375, h: 667, rightPx: 0 });
+  expect(typeof scale).toBe("number");
+  expect(scale).toBeLessThanOrEqual(1);
+  expect(scale).toBeGreaterThan(0);
+  expect(Number.isNaN(scale)).toBe(false);
+  expect(Number.isNaN(x)).toBe(false);
+  expect(Number.isNaN(y)).toBe(false);
+  const u = 20 / 667;
+  const freeW = 375 * u;
+  const freeH = (667 - 52 - 96) * u;
+  const expectedScale = Math.min(1, freeW / 35, freeH / 15.8);
+  expect(Math.abs(scale - expectedScale)).toBeLessThan(0.001);
+});
+
+test(16, "computeLayout : 768x1024 rightPx=0", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const { scale, x, y } = mod.computeLayout({ w: 768, h: 1024, rightPx: 0 });
+  expect(scale).toBeLessThanOrEqual(1);
+  expect(scale).toBeGreaterThan(0);
+  expect(Number.isNaN(scale)).toBe(false);
+});
+
+test(16, "computeLayout : 1280x720 rightPx=268", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const { scale, x, y } = mod.computeLayout({ w: 1280, h: 720, rightPx: 268 });
+  expect(scale).toBeLessThanOrEqual(1);
+  expect(scale).toBeGreaterThan(0);
+  expect(Number.isNaN(scale)).toBe(false);
+  expect(Number.isNaN(x)).toBe(false);
+  expect(Number.isNaN(y)).toBe(false);
+});
+
+test(16, "computeLayout : 1920x1080 rightPx=268", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const { scale, x, y } = mod.computeLayout({ w: 1920, h: 1080, rightPx: 268 });
+  expect(scale).toBeLessThanOrEqual(1);
+  expect(scale).toBeGreaterThan(0);
+  expect(Number.isNaN(scale)).toBe(false);
+  expect(Number.isNaN(x)).toBe(false);
+  expect(Number.isNaN(y)).toBe(false);
+});
+
+test(16, "computeLayout : BBox corners fit in free area after transform", async (ctx) => {
+  const mod = await import("/js/core/infraLayer.js");
+  const cases = [
+    { w: 375, h: 667, rightPx: 0 },
+    { w: 768, h: 1024, rightPx: 0 },
+    { w: 1280, h: 720, rightPx: 268 },
+    { w: 1920, h: 1080, rightPx: 268 },
+  ];
+  for (const c of cases) {
+    const { scale, x, y } = mod.computeLayout(c);
+    const u = 20 / c.h;
+    const aspect = c.w / c.h;
+    const freeLeft = -aspect * 10;
+    const freeRight = (c.w / 2 - c.rightPx) * u;
+    const freeTop = (c.h / 2 - 52) * u;
+    const freeBottom = (96 - c.h / 2) * u;
+    const halfW = (35 * scale) / 2;
+    const halfH = (15.8 * scale) / 2;
+    const cx = x;
+    const cy = y;
+    expect(cx - halfW).toBeGreaterThanOrEqual(freeLeft - 0.01);
+    expect(cx + halfW).toBeLessThanOrEqual(freeRight + 0.01);
+    expect(cy - halfH).toBeGreaterThanOrEqual(freeBottom - 0.01);
+    expect(cy + halfH).toBeLessThanOrEqual(freeTop + 0.01);
+  }
+});
+
 test(17, "Snake : boucle d'animation nettoyée à la fermeture", async (ctx) => {
   const os = ctx.win.__OS__;
   const w = await openApp(ctx, "snake");

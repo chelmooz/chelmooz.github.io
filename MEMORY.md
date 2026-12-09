@@ -105,4 +105,5 @@
     - three.js vendored (tree-shaké MIT) chargé en lazy via `import()` après `requestIdleCallback` ; échec silencieux.
     - Poids ajouté : ~150 Ko gzippé (three.min.js).
     - Tests TDD 5 + Monkey 1 ajoutés ; SKIP si WebGL indisponible.
-    - Tests TDD 93/93 + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.
+      - Ajustement layout : `computeLayout()` pure, BBOX 35×15.8 centre (0,-1.6), `FADE=0.6` transparence globale.
+      - Tests TDD 96/98 (2 échecs Snake pré-existants non liés) + Monkey 7/7 verts ; 0 erreur runtime ; viewports 375/768/1280/1920 sans débordement.

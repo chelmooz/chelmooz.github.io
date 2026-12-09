@@ -13,6 +13,13 @@ import {
 
 const VIEW_H = 20;
 const PARTICLES_PER_LINK = 6;
+const TOP_PX = 52;
+const BOTTOM_PX = 96;
+const BBOX_W = 35;
+const BBOX_H = 15.8;
+const BBOX_CX = 0;
+const BBOX_CY = -1.6;
+const FADE = 0.6;
 
 const CLUSTERS = [
   { id: "agents", label: "AGENTS", sub: "MCP · OpenCode", at: [-8.5, 0.4], nodes: [["Claude", -14.5, 5.8], ["OpenCode", -15, 0.4], ["Ollama", -14.5, -5]] },
@@ -20,11 +27,21 @@ const CLUSTERS = [
   { id: "infra", label: "INFRA LOCALE", sub: "bare-metal", at: [0, -5.6], nodes: [["Proxmox", -6.5, -9], ["BC-250", 0, -9], ["Xeon + RTX", 6.5, -9]] },
 ];
 
+export function computeLayout({ w, h, rightPx }) {
+  const u = VIEW_H / h;
+  const freeW = (w - rightPx) * u;
+  const freeH = (h - TOP_PX - BOTTOM_PX) * u;
+  const scale = Math.min(1, freeW / BBOX_W, freeH / BBOX_H);
+  const x = -(rightPx / 2) * u - BBOX_CX * scale;
+  const y = ((BOTTOM_PX - TOP_PX) / 2) * u - BBOX_CY * scale;
+  return { scale, x, y };
+}
+
 function pillTexture(text, sub, accent) {
   const c = document.createElement("canvas");
   c.width = 512; c.height = sub ? 128 : 96;
   const g = c.getContext("2d");
-  g.fillStyle = "rgba(14,16,22,.94)";
+  g.fillStyle = "rgba(14,16,22,.55)";
   g.strokeStyle = accent;
   g.lineWidth = 3;
   g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, 28); g.fill(); g.stroke();
@@ -41,7 +58,7 @@ function pillTexture(text, sub, accent) {
 
 export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula", getSettings = () => ({}), bus } = {}) {
   let renderer = null, scene = null, camera = null, raf = null, last = 0, bass = 0, mode = "off";
-  let energy = 0, themeKey = null, mx = 0, my = 0, spread = 1;
+  let energy = 0, themeKey = null, mx = 0, my = 0;
   const disposables = [];
   const links = [];
   const tint = { a: new Color(), b: new Color() };
@@ -52,7 +69,7 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
 
   function addLabel(group, text, sub, x, y, h, accent) {
     const { tex, ratio } = pillTexture(text, sub, accent);
-    const spr = new Sprite(track(new SpriteMaterial({ map: tex, transparent: true, depthTest: false })));
+    const spr = new Sprite(track(new SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0.75 })));
     spr.scale.set(h * ratio, h, 1);
     spr.position.set(x, y, 0);
     spr.renderOrder = 2;
@@ -65,11 +82,11 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     const mid = new Vector3((from.x + to.x) / 2, (from.y + to.y) / 2 + bend, 0);
     const curve = new QuadraticBezierCurve3(from, mid, to);
     const geo = track(new BufferGeometry().setFromPoints(curve.getPoints(48)));
-    const line = new Line(geo, track(new LineBasicMaterial({ transparent: true, opacity: 0.55 })));
+    const line = new Line(geo, track(new LineBasicMaterial({ transparent: true, opacity: 0.55 * FADE })));
     const pos = new Float32Array(PARTICLES_PER_LINK * 3);
     const pgeo = track(new BufferGeometry());
     pgeo.setAttribute("position", new Float32BufferAttribute(pos, 3));
-    const pts = new Points(pgeo, track(new PointsMaterial({ size: 5, sizeAttenuation: false, transparent: true, blending: AdditiveBlending, depthWrite: false })));
+    const pts = new Points(pgeo, track(new PointsMaterial({ size: 5, sizeAttenuation: false, transparent: true, opacity: FADE, blending: AdditiveBlending, depthWrite: false })));
     group.add(line, pts);
     links.push({ curve, pgeo, offset: Math.random(), speed: 0.08 + Math.random() * 0.06, line, pts });
   }
@@ -82,13 +99,13 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     scene.add(world);
 
     hub = new Group();
-    const cube = new Mesh(track(new BoxGeometry(3, 3, 3)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.18 })));
+    const cube = new Mesh(track(new BoxGeometry(3, 3, 3)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.18 * FADE })));
     const edges = new LineSegments(track(new EdgesGeometry(cube.geometry)), track(new LineBasicMaterial()));
     hub.add(cube, edges);
     ring = new Group();
-    ring.add(new Mesh(track(new TorusGeometry(3.8, 0.02, 6, 96)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.4, side: DoubleSide }))));
+    ring.add(new Mesh(track(new TorusGeometry(3.8, 0.02, 6, 96)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.4 * FADE, side: DoubleSide }))));
     for (let i = 0; i < 8; i++) {
-      const s = new Mesh(track(new BoxGeometry(0.55, 0.55, 0.55)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.8 })));
+      const s = new Mesh(track(new BoxGeometry(0.55, 0.55, 0.55)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.8 * FADE })));
       s.userData.angle = (i / 8) * Math.PI * 2;
       satellites.push(s);
       ring.add(s);
@@ -134,8 +151,13 @@ export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula
     camera.left = (-VIEW_H * aspect) / 2; camera.right = (VIEW_H * aspect) / 2;
     camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
     camera.updateProjectionMatrix();
-    spread = Math.min(1, aspect / 1.75);
-    scene.userData.world.scale.setScalar(spread);
+
+    const widgetsEl = document.getElementById("widgets");
+    const rightPx = (widgetsEl && getComputedStyle(widgetsEl).display !== "none") ? 268 : 0;
+    const { scale, x, y } = computeLayout({ w, h, rightPx });
+    const world = scene.userData.world;
+    world.scale.setScalar(scale);
+    world.position.set(x, y, 0);
   }
 
   function renderFrame(data) {
