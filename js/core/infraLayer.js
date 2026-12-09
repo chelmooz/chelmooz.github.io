@@ -1,8 +1,7 @@
 /**
- * js/core/infraLayer.js — Couche three.js : schéma d'infra animé (hub, nœuds, liens, flux).
+ * js/core/infraLayer.js — Couche Three.js : schéma d'infra animé (hub, nœuds, liens, flux).
  * Se superpose à #bg-canvas (fond transparent). Couleurs = thème courant, pulsation = bass.
  * Contrat : createInfraLayer(opts) → { init, resize, stop, destroy, mode }.
- * Pilotage du rendu par l'événement bus "glsl:frame" (évite un second rAF).
  */
 import {
   WebGLRenderer, Scene, OrthographicCamera, Group, Mesh, LineSegments, Line, Points, Sprite,
@@ -11,8 +10,7 @@ import {
   CanvasTexture, QuadraticBezierCurve3, Vector3, Color, AdditiveBlending, DoubleSide, SRGBColorSpace,
 } from "../vendor/three.min.js";
 
-const VIEW_H = 20;
-const PARTICLES_PER_LINK = 6;
+const VIEW_H = 20; // Hauteur du monde visible (unités) ; la largeur s'ajuste au ratio
 const TOP_PX = 52;
 const BOTTOM_PX = 96;
 const BBOX_W = 35;
@@ -22,11 +20,292 @@ const BBOX_CY = -1.6;
 const SIZE = 0.9;
 const FADE = 0.48;
 
+const PARTICLES_PER_LINK = 6;
+
+// Couleurs fixes par grappe définies selon l'identité visuelle de l'image
+const COLORS = {
+  agents: "#49ff82", // Vert émeraude
+  api: "#00f5ff",    // Cyan électrique
+  infra: "#ff9f1a"   // Orange ambré
+};
+
+// Topologie originale inchangée
 const CLUSTERS = [
-  { id: "agents", label: "AGENTS", sub: "MCP · OpenCode", at: [-8.5, 0.4], nodes: [["Claude", -14.5, 5.8], ["OpenCode", -15, 0.4], ["Ollama", -14.5, -5]] },
-  { id: "api", label: "API", sub: "REST · FastAPI", at: [8.5, 0.4], nodes: [["RAG", 14.5, 5.8], ["Open WebUI", 15, 0.4], ["Maieutik", 14.5, -5]] },
-  { id: "infra", label: "INFRA LOCALE", sub: "bare-metal", at: [0, -5.6], nodes: [["Proxmox", -6.5, -9], ["BC-250", 0, -9], ["Xeon + RTX", 6.5, -9]] },
+  {
+    id: "agents",
+    label: "AGENTS",
+    sub: "MCP · OpenCode",
+    color: COLORS.agents,
+    at: [-8.5, 0.4],
+    anchor: new Vector3(-1.9, 0.4, 0),
+    nodes: [
+      { name: "Claude", pos: [-14.5, 5.8], icon: "spark" },
+      { name: "OpenCode", pos: [-15, 0.4], icon: "code" },
+      { name: "Ollama", pos: [-14.5, -5], icon: "llama" }
+    ]
+  },
+  {
+    id: "api",
+    label: "API",
+    sub: "REST · FastAPI",
+    color: COLORS.api,
+    at: [8.5, 0.4],
+    anchor: new Vector3(1.9, 0.4, 0),
+    nodes: [
+      { name: "RAG", pos: [14.5, 5.8], icon: "search" },
+      { name: "Open WebUI", pos: [15, 0.4], icon: "ui" },
+      { name: "Maieutik", pos: [14.5, -5], icon: "nodes" }
+    ]
+  },
+  {
+    id: "infra",
+    label: "INFRA LOCALE",
+    sub: "bare-metal",
+    color: COLORS.infra,
+    at: [0, -5.6],
+    anchor: new Vector3(0, -1.3, 0),
+    nodes: [
+      { name: "Proxmox", pos: [-6.5, -9], icon: "rack" },
+      { name: "BC-250", pos: [0, -9], icon: "storage" },
+      { name: "Xeon + RTX", pos: [6.5, -9], icon: "cpu" }
+    ]
+  }
 ];
+
+// Sous-titres de rôle (descriptifs, aucune métrique inventée)
+const NODE_ROLES = {
+  "Claude": "agent MCP",
+  "OpenCode": "agent de code",
+  "Ollama": "LLM local",
+  "RAG": "recherche vectorielle",
+  "Open WebUI": "interface de chat",
+  "Maieutik": "code Rust via LLM",
+  "Proxmox": "hyperviseur",
+  "BC-250": "AMD · bare-metal",
+  "Xeon + RTX": "calcul GPU"
+};
+
+// Fonction pour dessiner les icônes vectorielles en Canvas 2D pur (sans police d'icônes)
+function drawIcon(g, type, x, y, size, color) {
+  g.save();
+  g.strokeStyle = color;
+  g.lineWidth = 2.2;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+
+  if (type === "spark") {
+    // Claude : étoile d'IA stylisée
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const r = i % 2 === 0 ? size : size * 0.45;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(angle) * r, y + Math.sin(angle) * r);
+      g.stroke();
+    }
+  } else if (type === "code") {
+    // OpenCode : balises de code < >
+    const h = size * 0.7;
+    g.beginPath();
+    g.moveTo(x - 3, y - h); g.lineTo(x - size, y); g.lineTo(x - 3, y + h);
+    g.moveTo(x + 3, y - h); g.lineTo(x + size, y); g.lineTo(x + 3, y + h);
+    g.stroke();
+  } else if (type === "llama") {
+    // Ollama : tête stylisée d'animal / lama géométrique
+    g.beginPath();
+    g.moveTo(x - 5, y + 4); g.lineTo(x - 5, y - 1); g.lineTo(x - 7, y - 7);
+    g.lineTo(x - 4, y - 7); g.lineTo(x - 2, y - 2); g.lineTo(x + 2, y - 2);
+    g.lineTo(x + 5, y - 7); g.lineTo(x + 7, y - 7); g.lineTo(x + 5, y - 1);
+    g.lineTo(x + 5, y + 4); g.closePath();
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y + 1, 1.5, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+  } else if (type === "search") {
+    // RAG : loupe de recherche
+    g.beginPath();
+    g.arc(x - 2, y - 2, size * 0.55, 0, Math.PI * 2);
+    g.moveTo(x + 1.5, y + 1.5);
+    g.lineTo(x + size * 0.9, y + size * 0.9);
+    g.stroke();
+  } else if (type === "ui") {
+    // Open WebUI : fenêtre d'interface
+    g.beginPath();
+    g.roundRect(x - size, y - size * 0.8, size * 2, size * 1.6, 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x - size, y - size * 0.2);
+    g.lineTo(x + size, y - size * 0.2);
+    g.moveTo(x - size * 0.4, y + size * 0.3);
+    g.lineTo(x + size * 0.4, y + size * 0.3);
+    g.stroke();
+  } else if (type === "nodes") {
+    // Maieutik : graphe de nœuds interconnectés
+    const r = 2.5;
+    const pts = [[x - 6, y + 4], [x + 5, y + 3], [x - 1, y - 5], [x + 4, y - 4]];
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]); g.lineTo(pts[2][0], pts[2][1]);
+    g.moveTo(pts[1][0], pts[1][1]); g.lineTo(pts[2][0], pts[2][1]);
+    g.moveTo(pts[0][0], pts[0][1]); g.lineTo(pts[1][0], pts[1][1]);
+    g.moveTo(pts[2][0], pts[2][1]); g.lineTo(pts[3][0], pts[3][1]);
+    g.stroke();
+    pts.forEach(p => {
+      g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2);
+      g.fillStyle = "#0c101a"; g.fill(); g.stroke();
+    });
+  } else if (type === "rack") {
+    // Proxmox : serveur rack empilé
+    const w = size * 1.1, h = 3.5;
+    for (let i = -1; i <= 1; i++) {
+      const cy = y + i * 4.5;
+      g.beginPath(); g.roundRect(x - w, cy - h / 2, w * 2, h, 1.5); g.stroke();
+      g.beginPath(); g.arc(x - w + 3, cy, 1, 0, Math.PI * 2); g.fillStyle = color; g.fill();
+    }
+  } else if (type === "storage") {
+    // BC-250 : disques / base de données
+    const rx = size * 1.0, ry = 2.2;
+    for (let i = -1; i <= 1; i++) {
+      const cy = y + i * 4;
+      g.beginPath();
+      g.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
+      g.stroke();
+      if (i < 1) {
+        g.beginPath();
+        g.ellipse(x, cy, rx, ry, 0, 0, Math.PI);
+        g.lineTo(x - rx, cy + 4);
+        g.ellipse(x, cy + 4, rx, ry, 0, Math.PI, 0, true);
+        g.lineTo(x + rx, cy);
+        g.stroke();
+      }
+    }
+  } else if (type === "cpu") {
+    // Xeon + RTX : puce électronique
+    const s = size * 0.9;
+    g.beginPath(); g.roundRect(x - s, y - s, s * 2, s * 2, 2); g.stroke();
+    g.beginPath(); g.roundRect(x - s * 0.5, y - s * 0.5, s, s, 1); g.stroke();
+    const pins = [-s, -s * 0.4, 0, s * 0.4, s];
+    pins.forEach(p => {
+      g.beginPath(); g.moveTo(p, y - s); g.lineTo(p, y - s - 2); g.stroke();
+      g.beginPath(); g.moveTo(p, y + s); g.lineTo(p, y + s + 2); g.stroke();
+      g.beginPath(); g.moveTo(x - s, p); g.lineTo(x - s - 2, p); g.stroke();
+      g.beginPath(); g.moveTo(x + s, p); g.lineTo(x + s + 2, p); g.stroke();
+    });
+  }
+  g.restore();
+}
+
+// Générateur de textures Canvas pour les étiquettes avec icônes vectorielles
+function pillTexture(text, sub, accentColor, iconType, isCluster = false) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = isCluster ? 112 : 92;
+  const g = c.getContext("2d");
+
+  // Fond translucide
+  g.fillStyle = "rgba(10, 16, 26, 0.44)";
+  g.strokeStyle = accentColor;
+  g.lineWidth = isCluster ? 2.5 : 2.0;
+
+  g.beginPath();
+  g.roundRect(4, 4, c.width - 8, c.height - 8, isCluster ? 12 : 10);
+  g.fill();
+  g.stroke();
+
+  // Accentuation lumineuse au coin supérieur gauche
+  const gradHighlight = g.createLinearGradient(0, 0, c.width, 0);
+  gradHighlight.addColorStop(0, accentColor);
+  gradHighlight.addColorStop(0.35, "rgba(255, 255, 255, 0.15)");
+  gradHighlight.addColorStop(1, "rgba(255, 255, 255, 0.02)");
+  g.strokeStyle = gradHighlight;
+  g.lineWidth = 1.2;
+  g.stroke();
+
+  // Dessin de l'icône
+  let textX = 36;
+  if (iconType) {
+    drawIcon(g, iconType, 42, c.height / 2, 14, accentColor);
+    textX = 76;
+  }
+
+  // Textes
+  g.fillStyle = "#ffffff";
+  g.textAlign = "left";
+  g.textBaseline = "middle";
+
+  if (isCluster) {
+    g.font = "bold 26px 'JetBrains Mono', system-ui, sans-serif";
+    g.letterSpacing = "1px";
+    g.fillText(text, textX, 36);
+    g.fillStyle = "#94a3b8";
+    g.font = "18px 'JetBrains Mono', monospace";
+    g.fillText(sub, textX, 72);
+  } else if (sub) {
+    // Cas étiquette centrale
+    g.font = "bold 24px 'JetBrains Mono', system-ui, sans-serif";
+    g.fillText(text, textX, 30);
+    g.fillStyle = "#94a3b8";
+    g.font = "18px 'JetBrains Mono', monospace";
+    g.fillText(sub, textX, 60);
+  } else {
+    // Nœud standard
+    g.font = "bold 26px 'Plus Jakarta Sans', system-ui, sans-serif";
+    g.fillText(text, textX, 30);
+    g.fillStyle = "#94a3b8";
+    g.font = "18px 'JetBrains Mono', monospace";
+    g.fillText(NODE_ROLES[text] || "", textX, 58);
+  }
+
+  const tex = new CanvasTexture(c);
+  tex.anisotropy = 4;
+  tex.colorSpace = SRGBColorSpace;
+  return { tex, ratio: c.width / c.height };
+}
+
+// Générateur de texture de halo lumineux
+function createGlowTexture() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+  grad.addColorStop(0.18, "rgba(0, 245, 255, 0.7)");
+  grad.addColorStop(0.45, "rgba(0, 150, 255, 0.25)");
+  grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+// Construction géométrique de l'icosaèdre à la main (12 sommets, 20 faces)
+function createIcosahedronWireframe() {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const rawVertices = [
+    -1,  t,  0,   1,  t,  0,  -1, -t,  0,   1, -t,  0,
+     0, -1,  t,   0,  1,  t,   0, -1, -t,   0,  1, -t,
+     t,  0, -1,   t,  0,  1,  -t,  0, -1,  -t,  0,  1
+  ];
+  const length = Math.sqrt(1 + t * t);
+  const vertices = rawVertices.map(coord => coord / length);
+
+  const indices = [
+    0, 11, 5,  0, 5, 1,   0, 1, 7,   0, 7, 10,  0, 10, 11,
+    1, 5, 9,   5, 11, 4,  11, 10, 2, 10, 7, 6,   7, 1, 8,
+    3, 9, 4,   3, 4, 2,   3, 2, 6,   3, 6, 8,   3, 8, 9,
+    4, 9, 5,   2, 4, 11,  6, 2, 10,  8, 6, 7,   9, 8, 1
+  ];
+
+  const geom = new BufferGeometry();
+  geom.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+  geom.setIndex(indices);
+
+  const edges = new EdgesGeometry(geom);
+  geom.dispose();
+  return edges;
+}
 
 export function computeLayout({ w, h }) {
   const u = VIEW_H / h;
@@ -38,206 +317,432 @@ export function computeLayout({ w, h }) {
   return { scale, x, y };
 }
 
-function pillTexture(text, sub, accent) {
-  const c = document.createElement("canvas");
-  c.width = 512; c.height = sub ? 128 : 96;
-  const g = c.getContext("2d");
-  g.fillStyle = "rgba(14,16,22,.44)";
-  g.strokeStyle = accent;
-  g.lineWidth = 3;
-  g.beginPath(); g.roundRect(4, 4, c.width - 8, c.height - 8, 28); g.fill(); g.stroke();
-  g.fillStyle = "#f3f0e6";
-  g.textAlign = "center";
-  g.font = "600 " + (sub ? 44 : 40) + "px system-ui, sans-serif";
-  g.fillText(text, c.width / 2, sub ? 56 : 60);
-  if (sub) { g.fillStyle = "#9a9a8f"; g.font = "28px ui-monospace, monospace"; g.fillText(sub, c.width / 2, 98); }
-  const tex = new CanvasTexture(c);
-  tex.anisotropy = 4;
-  tex.colorSpace = SRGBColorSpace;
-  return { tex, ratio: c.width / c.height };
-}
-
 export function createInfraLayer({ canvas, themes = {}, getTheme = () => "nebula", getSettings = () => ({}), bus } = {}) {
-  let renderer = null, scene = null, camera = null, raf = null, last = 0, bass = 0, mode = "off";
-  let energy = 0, themeKey = null, mx = 0, my = 0;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let unsubscribeBus = null;
+  let lastTime = 0;
+  let bass = 0;
+  let currentBass = 0;
+  let mode = "off";
+  let themeKey = null;
+  let mx = 0;
+  let my = 0;
+  let hasRenderedReduced = false;
+
   const disposables = [];
-  const links = [];
+  const track = (o) => { if (o) disposables.push(o); return o; };
+
   const tint = { a: new Color(), b: new Color() };
-  let hub, ring, satellites = [];
-  let offGlslFrame = null;
+  let worldGroup, coreGroup, coreWire, coreInner, glowSprite;
+  let orbitalRings = [];
+  let links = [];
+  let gridLines;
 
-  const track = (o) => (disposables.push(o), o);
+  function buildGrid() {
+    const gridGeo = track(new BufferGeometry());
+    const gridPos = [];
+    const step = 2.0;
+    const gridW = 42;
+    const gridH = 22;
 
-  function addLabel(group, text, sub, x, y, h, accent) {
-    const { tex, ratio } = pillTexture(text, sub, accent);
-    const spr = new Sprite(track(new SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0.6 })));
+    for (let x = -gridW / 2; x <= gridW / 2; x += step) {
+      gridPos.push(x, -gridH / 2, -1, x, gridH / 2, -1);
+    }
+    for (let y = -gridH / 2; y <= gridH / 2; y += step) {
+      gridPos.push(-gridW / 2, y, -1, gridW / 2, y, -1);
+    }
+
+    gridGeo.setAttribute("position", new Float32BufferAttribute(gridPos, 3));
+    const gridMat = track(new LineBasicMaterial({
+      transparent: true,
+      opacity: 0.04,
+      blending: AdditiveBlending,
+      depthWrite: false
+    }));
+    gridLines = new LineSegments(gridGeo, gridMat);
+    gridLines.renderOrder = 0;
+    scene.add(gridLines);
+  }
+
+  function addLabel(group, text, sub, x, y, h, accentColor, iconType, isCluster = false) {
+    const { tex, ratio } = pillTexture(text, sub, accentColor, iconType, isCluster);
+    const mat = track(new SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      opacity: 0.6
+    }));
+    const spr = new Sprite(mat);
     spr.scale.set(h * ratio, h, 1);
-    spr.position.set(x, y, 0);
+    spr.position.set(x, y, 0.2);
     spr.renderOrder = 2;
     group.add(spr);
     track(tex);
     return spr;
   }
 
-  function addLink(group, from, to, bend) {
-    const mid = new Vector3((from.x + to.x) / 2, (from.y + to.y) / 2 + bend, 0);
-    const curve = new QuadraticBezierCurve3(from, mid, to);
-    const geo = track(new BufferGeometry().setFromPoints(curve.getPoints(48)));
-    const line = new Line(geo, track(new LineBasicMaterial({ transparent: true, opacity: 0.55 * FADE })));
+  function addSLink(group, from, to, bend, clusterColor) {
+    const mid = new Vector3(
+      (from.x + to.x) / 2,
+      (from.y + to.y) / 2 + bend,
+      0
+    );
+    const curve = track(new QuadraticBezierCurve3(from, mid, to));
+    const points = curve.getPoints(48);
+
+    const geo = track(new BufferGeometry().setFromPoints(points));
+    const lineMat = track(new LineBasicMaterial({
+      color: new Color(clusterColor),
+      transparent: true,
+      opacity: 0.55 * FADE,
+      blending: AdditiveBlending,
+      depthWrite: false
+    }));
+    const line = new Line(geo, lineMat);
+    group.add(line);
+
+    // Particules de flux
     const pos = new Float32Array(PARTICLES_PER_LINK * 3);
     const pgeo = track(new BufferGeometry());
     pgeo.setAttribute("position", new Float32BufferAttribute(pos, 3));
-    const pts = new Points(pgeo, track(new PointsMaterial({ size: 5, sizeAttenuation: false, transparent: true, opacity: FADE, blending: AdditiveBlending, depthWrite: false })));
-    group.add(line, pts);
-    links.push({ curve, pgeo, offset: Math.random(), speed: 0.08 + Math.random() * 0.06, line, pts });
+
+    const pMat = track(new PointsMaterial({
+      color: new Color(clusterColor),
+      size: 5,
+      sizeAttenuation: false,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      opacity: FADE
+    }));
+
+    const pts = new Points(pgeo, pMat);
+    group.add(pts);
+
+    links.push({
+      curve,
+      pgeo,
+      offset: Math.random(),
+      speed: 0.07 + Math.random() * 0.05,
+      line,
+      pts
+    });
   }
 
   function build() {
     scene = new Scene();
+    links = []; orbitalRings = [];
     camera = new OrthographicCamera(-1, 1, 1, -1, -50, 50);
     camera.position.z = 10;
-    const world = new Group();
-    scene.add(world);
 
-    hub = new Group();
-    const cube = new Mesh(track(new BoxGeometry(3, 3, 3)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.18 * FADE })));
-    const edges = new LineSegments(track(new EdgesGeometry(cube.geometry)), track(new LineBasicMaterial()));
-    hub.add(cube, edges);
-    ring = new Group();
-    ring.add(new Mesh(track(new TorusGeometry(3.8, 0.02, 6, 96)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.4 * FADE, side: DoubleSide }))));
-    for (let i = 0; i < 8; i++) {
-      const s = new Mesh(track(new BoxGeometry(0.55, 0.55, 0.55)), track(new MeshBasicMaterial({ transparent: true, opacity: 0.8 * FADE })));
-      s.userData.angle = (i / 8) * Math.PI * 2;
-      satellites.push(s);
-      ring.add(s);
-    }
-    world.add(hub, ring);
-    hub.position.set(0, 0.4, 0); ring.position.copy(hub.position);
-    ring.rotation.x = 1.0;
+    worldGroup = new Group();
+    scene.add(worldGroup);
 
-    addLabel(world, "chelmooz.os", "AI Engineering · Local AI", 0, 3.2, 1.2, "#d0ed57");
+    // Grille d'arrière-plan discrète
+    buildGrid();
 
-    for (const cl of CLUSTERS) {
-      const [cx, cy] = cl.at;
-      addLabel(world, cl.label, cl.sub, cx, cy, 1.5, "#d0ed57");
-      addLink(world, hub.position, new Vector3(cx, cy, 0), cx === 0 ? 0 : 1.2);
-      for (const [name, nx, ny] of cl.nodes) {
-        addLabel(world, name, null, nx, ny, 0.95, "#8a8a7a");
-        addLink(world, new Vector3(cx, cy, 0), new Vector3(nx * 0.92, ny, 0), 0.8);
+    // Halo d'arrière-plan central (bloom radial)
+    const glowTex = track(createGlowTexture());
+    const glowMat = track(new SpriteMaterial({
+      map: glowTex,
+      transparent: true,
+      blending: AdditiveBlending,
+      opacity: 0.38 * FADE,
+      depthWrite: false
+    }));
+    glowSprite = new Sprite(glowMat);
+    glowSprite.position.set(0, 0.4, -0.2);
+    glowSprite.scale.set(7.5, 7.5, 1);
+    glowSprite.renderOrder = 1;
+    worldGroup.add(glowSprite);
+
+    // Cœur central en (0, 0.4, 0)
+    coreGroup = new Group();
+    coreGroup.position.set(0, 0.4, 0);
+    worldGroup.add(coreGroup);
+
+    // 1. Icosaèdre wireframe externe
+    const wireGeom = track(createIcosahedronWireframe());
+    const wireMat = track(new LineBasicMaterial({
+      transparent: true,
+      opacity: 0.72 * FADE,
+      blending: AdditiveBlending,
+      linewidth: 1.5
+    }));
+    coreWire = new LineSegments(wireGeom, wireMat);
+    coreWire.scale.setScalar(1.2);
+    coreGroup.add(coreWire);
+
+    // 2. Noyau interne vert / transparent
+    const innerGeom = track(new BoxGeometry(0.7, 0.7, 0.7)); // Volume interne
+    const innerMat = track(new MeshBasicMaterial({
+      color: new Color(COLORS.agents),
+      transparent: true,
+      opacity: 0.16 * FADE,
+      blending: AdditiveBlending,
+      wireframe: false
+    }));
+    coreInner = new Mesh(innerGeom, innerMat);
+    coreGroup.add(coreInner);
+
+    // 3. Anneaux orbitaux inclinés (cyan, vert, orange)
+    const ringsData = [
+      { radius: 2.1, color: COLORS.api, rotX: 1.0, rotY: 0.3, speed: 0.25 },
+      { radius: 2.4, color: COLORS.agents, rotX: -0.6, rotY: -0.4, speed: -0.20 },
+      { radius: 2.7, color: COLORS.infra, rotX: 0.3, rotY: 0.8, speed: 0.35 }
+    ];
+
+    ringsData.forEach((rConf, index) => {
+      const rGroup = new Group();
+      rGroup.rotation.x = rConf.rotX;
+      rGroup.rotation.y = rConf.rotY;
+      coreGroup.add(rGroup);
+
+      const ringGeom = track(new TorusGeometry(rConf.radius, 0.022, 6, 96));
+      const ringMat = track(new MeshBasicMaterial({
+        color: new Color(rConf.color),
+        transparent: true,
+        opacity: 0.45 * FADE,
+        side: DoubleSide,
+        depthWrite: false,
+        blending: AdditiveBlending
+      }));
+      const torus = new Mesh(ringGeom, ringMat);
+      rGroup.add(torus);
+
+      // Satellites lumineux sur l'anneau
+      const satellitesCount = 3 + index;
+      const sats = [];
+      for (let i = 0; i < satellitesCount; i++) {
+        const satGeom = track(new BoxGeometry(0.24, 0.24, 0.24));
+        const satMat = track(new MeshBasicMaterial({
+          color: new Color(rConf.color),
+          transparent: true,
+          opacity: 0.85 * FADE,
+          blending: AdditiveBlending
+        }));
+        const sat = new Mesh(satGeom, satMat);
+        rGroup.add(sat);
+        sats.push({ mesh: sat, baseAngle: (i / satellitesCount) * Math.PI * 2, radius: rConf.radius });
       }
-    }
-    scene.userData.world = world;
+
+      orbitalRings.push({
+        group: rGroup,
+        speed: rConf.speed,
+        satellites: sats
+      });
+    });
+
+    // 4. Liens et étiquettes par grappe
+    CLUSTERS.forEach(cl => {
+      const [cx, cy] = cl.at;
+
+      // Étiquette de grappe
+      addLabel(worldGroup, cl.label, cl.sub, cx, cy, 1.45, cl.color, null, true);
+
+      // Lien de la grappe vers le point d'ancrage du hub
+      addSLink(worldGroup, cl.anchor, new Vector3(cx, cy, 0), cx === 0 ? 0 : 0.8, cl.color);
+
+      // Liens et étiquettes des nœuds
+      cl.nodes.forEach(node => {
+        const [nx, ny] = node.pos;
+        addLabel(worldGroup, node.name, null, nx, ny, 0.95, cl.color, node.icon, false);
+        addSLink(worldGroup, new Vector3(cx, cy, 0), new Vector3(nx * 0.92, ny, 0), (cy === -5.6) ? 0.3 : 0.5, cl.color);
+      });
+    });
+
+    // Étiquette centrale "chelmooz.os / AI Engineering · Local AI"
+    addLabel(worldGroup, "chelmooz.os", "AI Engineering · Local AI", 0, 3.2, 1.25, "#ffffff", "spark", false);
   }
 
   function applyTheme() {
     const key = getTheme();
     if (key === themeKey) return;
     themeKey = key;
-    const th = themes[key] || themes.nebula || { a: [0.8, 0.9, 0.3], b: [0.4, 0.9, 0.9] };
-    tint.a.setRGB(...th.a, SRGBColorSpace); tint.b.setRGB(...th.b, SRGBColorSpace);
-    tint.a.lerp(new Color(1, 1, 1), 0.35); tint.b.lerp(new Color(1, 1, 1), 0.2);
-    hub.children[1].material.color.copy(tint.a);
-    hub.children[0].material.color.copy(tint.a);
-    ring.children[0].material.color.copy(tint.b);
-    satellites.forEach((s) => s.material.color.copy(tint.b));
-    links.forEach((l) => { l.line.material.color.copy(tint.a); l.pts.material.color.copy(tint.b); });
+
+    const th = themes[key] || themes.nebula || { a: [0.0, 0.96, 1.0], b: [0.28, 1.0, 0.5] };
+    tint.a.setRGB(...th.a, SRGBColorSpace);
+    tint.b.setRGB(...th.b, SRGBColorSpace);
+
+    // Garde-fou de lisibilité
+    tint.a.lerp(new Color(1, 1, 1), 0.35);
+    tint.b.lerp(new Color(1, 1, 1), 0.20);
+
+    // Teinte la grille et le cœur
+    if (gridLines) {
+      gridLines.material.color.copy(tint.b);
+    }
+    if (coreWire) {
+      coreWire.material.color.copy(tint.a);
+    }
   }
 
   function resize() {
     if (!renderer || !canvas) return;
-    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getSettings().perf === "eco" ? 1 : 2));
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+
+    const isEco = getSettings().perf === "eco";
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isEco ? 1 : 2));
     renderer.setSize(w, h, false);
+
     const aspect = w / h;
-    camera.left = (-VIEW_H * aspect) / 2; camera.right = (VIEW_H * aspect) / 2;
-    camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
+    camera.left = (-VIEW_H * aspect) / 2;
+    camera.right = (VIEW_H * aspect) / 2;
+    camera.top = VIEW_H / 2;
+    camera.bottom = -VIEW_H / 2;
     camera.updateProjectionMatrix();
 
-    const { scale, x, y } = computeLayout({ w, h });
-    const world = scene.userData.world;
-    world.scale.setScalar(scale);
-    world.position.set(x, y, 0);
+    const layout = computeLayout({ w, h });
+    worldGroup.scale.setScalar(layout.scale);
+    worldGroup.position.set(layout.x, layout.y, 0);
+
+    if (getSettings().animations === "reduced") {
+      hasRenderedReduced = false;
+    }
   }
 
-  function renderFrame(data) {
-    const now = data?.now ?? performance.now();
-    const eco = getSettings().perf === "eco";
-    if (document.hidden || now - last < (eco ? 1000 / 30 : 1000 / 60) - 1) return;
-    last = now;
+  function renderFrame(now) {
     const t = now / 1000;
-    energy = data?.bass ?? energy;
-    bass += (energy - bass) * 0.1;
+    currentBass += (bass - currentBass) * 0.12;
+
     applyTheme();
 
-    hub.rotation.y = t * 0.35; hub.rotation.x = Math.sin(t * 0.4) * 0.3;
-    hub.scale.setScalar(1 + bass * 0.35 + Math.sin(t * 1.6) * 0.02);
-    ring.rotation.z = t * 0.2;
-    satellites.forEach((s) => {
-      const a = s.userData.angle + t * 0.5;
-      s.position.set(Math.cos(a) * 3.8, Math.sin(a) * 3.8, 0);
-      s.rotation.set(t, t * 0.7, 0);
+    // 1. Animation et pulsation du cœur central
+    const coreScale = 1 + currentBass * 0.24 + Math.sin(t * 1.8) * 0.02;
+    coreGroup.scale.setScalar(coreScale);
+    coreWire.rotation.y = t * 0.32;
+    coreWire.rotation.x = t * 0.18;
+    coreInner.rotation.z = -t * 0.25;
+
+    // 2. Animation des anneaux orbitaux et de leurs satellites
+    orbitalRings.forEach(r => {
+      r.group.rotation.z += r.speed * 0.015 * (1 + currentBass * 0.5);
+
+      r.satellites.forEach(sat => {
+        const angle = sat.baseAngle + t * r.speed * 0.45 * (1 + currentBass * 0.5);
+        sat.mesh.position.set(Math.cos(angle) * sat.radius, Math.sin(angle) * sat.radius, 0);
+        sat.mesh.rotation.set(t * 1.5, t * 1.1, 0);
+      });
     });
-    for (const l of links) {
-      const pos = l.pgeo.attributes.position;
+
+    // 3. Animation des particules de flux le long des courbes
+    links.forEach(l => {
+      const posAttr = l.pgeo.attributes.position;
+      const pos = posAttr.array;
+      const speedFactor = l.speed + currentBass * 0.14;
+
       for (let i = 0; i < PARTICLES_PER_LINK; i++) {
-        const u = (l.offset + i / PARTICLES_PER_LINK + t * (l.speed + bass * 0.2)) % 1;
+        const u = (l.offset + i / PARTICLES_PER_LINK + t * speedFactor) % 1;
         const p = l.curve.getPoint(u);
-        pos.setXYZ(i, p.x, p.y, 0.1);
+        pos[i * 3] = p.x;
+        pos[i * 3 + 1] = p.y;
+        pos[i * 3 + 2] = 0.05;
       }
-      pos.needsUpdate = true;
-    }
-    const world = scene.userData.world;
-    world.rotation.y += (mx * 0.08 - world.rotation.y) * 0.04;
-    world.rotation.x += (-my * 0.05 - world.rotation.x) * 0.04;
+      posAttr.needsUpdate = true;
+    });
+
+    // 4. Parallaxe du curseur (rotation amortie)
+    worldGroup.rotation.y += (mx * 0.04 - worldGroup.rotation.y) * 0.04;
+    worldGroup.rotation.x += (-my * 0.025 - worldGroup.rotation.x) * 0.04;
+
     renderer.render(scene, camera);
   }
 
-  const onMove = (e) => { mx = e.clientX / window.innerWidth - 0.5; my = e.clientY / window.innerHeight - 0.5; };
-  const onResize = () => resize();
+  const onPointerMove = (e) => {
+    mx = e.clientX / window.innerWidth - 0.5;
+    my = e.clientY / window.innerHeight - 0.5;
+  };
+
+  const onWindowResize = () => resize();
 
   function init() {
     if (!canvas) return false;
+    if (renderer) return true;
     try {
-      renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+      renderer = new WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "low-power"
+      });
     } catch {
       mode = "off";
       canvas.style.display = "none";
       return false;
     }
-    if (getSettings().animations === "reduced") {
-      renderer.setClearColor(0x000000, 0);
-      build();
-      resize();
-      applyTheme();
-      renderer.render(scene, camera);
-      mode = "webgl";
-      return true;
-    }
+
     renderer.setClearColor(0x000000, 0);
     build();
     resize();
-    window.addEventListener("resize", onResize);
-    window.addEventListener("pointermove", onMove, { passive: true });
+
+    window.addEventListener("resize", onWindowResize);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+
     if (bus?.on) {
-      offGlslFrame = bus.on("glsl:frame", renderFrame);
+      unsubscribeBus = bus.on("glsl:frame", (d) => {
+        bass = d.bass || 0;
+        const now = d.now || performance.now();
+
+        const isReduced = getSettings().animations === "reduced";
+        const isEco = getSettings().perf === "eco";
+
+        if (isReduced) {
+          if (!hasRenderedReduced || getTheme() !== themeKey) {
+            renderFrame(now);
+            hasRenderedReduced = true;
+          }
+          return;
+        }
+
+        if (isEco) {
+          if (now - lastTime < 1000 / 30 - 1) return;
+        } else {
+          if (now - lastTime < 1000 / 60 - 1) return;
+        }
+        lastTime = now;
+
+        if (!document.hidden) {
+          renderFrame(now);
+        }
+      });
     }
+
     mode = "webgl";
     return true;
   }
 
   function stop() {
-    // no-op: driven by glsl:frame
+    // No-op exigé par le contrat
   }
 
   function destroy() {
-    stop();
-    window.removeEventListener("resize", onResize);
-    window.removeEventListener("pointermove", onMove);
-    if (offGlslFrame) { offGlslFrame(); offGlslFrame = null; }
-    disposables.forEach((d) => d.dispose?.());
-    renderer?.dispose();
-    renderer = null; mode = "off";
+    if (unsubscribeBus) {
+      unsubscribeBus();
+      unsubscribeBus = null;
+    }
+    window.removeEventListener("resize", onWindowResize);
+    window.removeEventListener("pointermove", onPointerMove);
+
+    disposables.forEach(d => {
+      if (typeof d.dispose === "function") d.dispose();
+    });
+    disposables.length = 0;
+
+    if (renderer) {
+      renderer.dispose();
+      renderer = null;
+    }
+    mode = "off";
   }
 
-  return { init, resize, stop, destroy, get mode() { return mode; } };
+  return {
+    init,
+    resize,
+    stop,
+    destroy,
+    get mode() { return mode; }
+  };
 }
