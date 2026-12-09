@@ -219,12 +219,22 @@ export function createSnakeApp(env) {
   };
 
   function onKey(e) {
-    if (WM.getActive() !== "snake") return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return; // laisse passer Ctrl+W, Ctrl+S...
+    // 1. Ignorer les modificateurs système
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // 2. Vérifier que l'événement cible la fenêtre snake (plus fiable que WM.getActive())
     const target = e.target instanceof Node ? e.target : null;
     if (winEl && target && !winEl.contains(target)) return;
+
+    // 3. Ignorer si on est dans un champ de formulaire
     const ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+
+    // 4. Fallback WM : si dispo et pas "snake", ignorer (ne bloque pas si WM absent)
+    try {
+      if (WM.getActive && WM.getActive() !== "snake") return;
+    } catch { /* WM pas dispo */ }
+
     const k = e.key;
     const nd = KEYS[k.toLowerCase()];
     if (nd) {
@@ -234,7 +244,8 @@ export function createSnakeApp(env) {
         snakeState.direction = DIR_NAME(nd);
       }
     } else if (k === " " || k === "Escape") {
-      if (k === " " && ae?.tagName === "BUTTON") return; // activation native du bouton
+      // Espace/Échap : ne pas intercepter si le bouton Start a le focus (activation native)
+      if (k === " " && ae?.tagName === "BUTTON" && ae.id === "sk-start") return;
       e.preventDefault();
       if (!e.repeat) togglePlay();
     }
